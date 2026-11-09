@@ -77,9 +77,9 @@ T = {
  'load': ('ΛΗΨΗ ΑΠΟ ΤΟΝ ΑΣΥΡΜΑΤΟ', 'DOWNLOAD FROM THE RADIO'),
  'csv': ('ΑΠΟΘΗΚΕΥΣΗ CSV', 'SAVE CSV'),
  'log_hint': ('Κάθε λήψη και εκπομπή, αν στο μενού του ασυρμάτου Sentnl = ON. Και τα σημάδια '
-              'του ACCESS LINK και τα στιγμιότυπα του ACCESS Waterfall.',
+              'του ACCESS LINK και τα στιγμιότυπα του ACCESS SPECTRUM.',
               'Every reception and transmission, with Sentnl = ON in the radio\'s menu. Also '
-              'ACCESS LINK marks and ACCESS Waterfall snapshots.'),
+              'ACCESS LINK marks and ACCESS SPECTRUM snapshots.'),
  'c_bbox': ('ΜΑΥΡΟ ΚΟΥΤΙ', 'BLACK BOX'),
  'play': ('▶ ΠΑΙΞΙΜΟ', '▶ PLAY'),
  'save_wav': ('ΑΠΟΘΗΚΕΥΣΗ WAV', 'SAVE WAV'),

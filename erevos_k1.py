@@ -274,7 +274,8 @@ def parse_link_mark(data):
 
 
 def parse_waterfall(data):
-    """A waterfall snapshot (ACCESS Waterfall app) -> dict, or None."""
+    """A waterfall snapshot (ACCESS SPECTRUM, F then 8; the ACCESS Waterfall app of
+    ACCESS-K1 1.7) -> dict, or None. Row 0 is the newest."""
     if len(data) < 16 or data[0] != ord('W') or data[1] != 1:
         return None
     n = data[2]

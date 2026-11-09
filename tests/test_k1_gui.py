@@ -169,7 +169,7 @@ def test_tab_against_the_radio(gui, radio):
     tab = app.k1
     tab.v_port.set(radio.port)
     tab._toggle_conn()
-    assert tab.k is not None and tab.v_info.get().startswith('ACCESS-K1 1.7')
+    assert tab.k is not None and tab.v_info.get().startswith('ACCESS-K1 1.')
     wait_jobs(tab, root)
     assert tab.v_freq.get() == '145.50000' and 'SENTINEL' in tab.v_modes.get()
     # the scope: one sweep, painted, click to tune

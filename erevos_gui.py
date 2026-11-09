@@ -384,7 +384,7 @@ HELP = {
    '• ΦΑΣΜΑ ΖΩΝΗΣ: ο ασύρματος σαρώνει μια ζώνη, εδώ φαίνεται σαν '
    'καταρράκτης. Κλικ = συντονισμός εκεί. Όσο σαρώνει δεν λαμβάνει.\n'
    '• ΗΜΕΡΟΛΟΓΙΟ: κάθε λήψη και εκπομπή που κατέγραψε ο SENTINEL, τα '
-   'σημάδια του ACCESS LINK, τα στιγμιότυπα του ACCESS Waterfall. CSV.\n'
+   'σημάδια του ACCESS LINK, τα στιγμιότυπα του ACCESS SPECTRUM. CSV.\n'
    '• ΜΑΥΡΟ ΚΟΥΤΙ: οι ηχογραφήσεις του ασυρμάτου, ακρόαση και WAV.\n\n'
    'Μία θύρα, ένα πρόγραμμα: κλείσε το EREVOS FORGE και το CHIRP πριν τη '
    'ΣΥΝΔΕΣΗ.'),
@@ -432,7 +432,7 @@ HELP = {
    '• BAND SCOPE: the radio sweeps a band, shown as a waterfall. Click = '
    'tune there. The radio does not receive while it sweeps.\n'
    '• LOGBOOK: every reception and transmission SENTINEL logged, ACCESS LINK '
-   'marks, ACCESS Waterfall snapshots. CSV.\n'
+   'marks, ACCESS SPECTRUM snapshots. CSV.\n'
    '• BLACK BOX: the radio\'s recordings, play and WAV.\n\n'
    'One port, one program: close EREVOS FORGE and CHIRP before CONNECT.'),
   ('LEGALITY',

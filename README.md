@@ -152,7 +152,8 @@ becomes the station's front end over its USB-C port — the **UV-K1** tab:
 - **Band scope** — the radio sweeps a band (about 1 ms a point), shown as a
   waterfall; a click tunes there.
 - **Logbook** — SENTINEL's record of every reception and transmission, ACCESS
-  LINK marks and ACCESS Waterfall snapshots, read from the radio's flash; CSV.
+  LINK marks and ACCESS SPECTRUM waterfall snapshots, read from the radio's
+  flash; CSV.
 - **Black box** — the radio's own recordings (IMA ADPCM) to WAV, or played.
 
 EREVOS RADIO never writes to the radio's record store (ACCESS FS) and never
