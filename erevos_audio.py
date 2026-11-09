@@ -185,6 +185,7 @@ class AudioEngine:
         self.rejected_level = 0
         self.rejected_tones = 0
         self.last_level = 0.0
+        self.external = False
 
     @property
     def tx_active(self):
@@ -260,10 +261,36 @@ class AudioEngine:
             self._q.put(np.array(data[:, 0], dtype=np.float32, copy=True))
 
     def start(self):
+        if self.external:
+            # η λήψη έρχεται από έξω (UV-K1 μέσω USB-C, feed()), όχι από κάρτα ήχου
+            self._running = True
+            return
         self._open_input()                # σφάλμα εδώ = ενημερώνεται ο χρήστης
         self._running = True
         self._reader = threading.Thread(target=self._read_loop, daemon=True)
         self._reader.start()
+
+    # -- εξωτερική πηγή λήψης (UV-K1, erevos_k1.py) -------------------------
+
+    def use_external(self, name='UV-K1 USB-C'):
+        """RX from feed() instead of a sound card: the UV-K1's own RX audio
+        over USB-C (8 kHz, upsampled to the modem's rate by the caller)."""
+        self.external = True
+        self.in_actual = name
+
+    def feed(self, block):
+        """One block of RX samples (float32, SAMPLE_RATE, -1..1)."""
+        if not self._running:
+            return
+        self.blocks_in += 1
+        self.last_block_at = time.time()
+        if self._tx_gate.is_set():
+            return
+        if self._q.qsize() >= MAX_QUEUE:
+            with contextlib.suppress(queue.Empty):
+                self._q.get_nowait()
+                self.dropped += 1
+        self._q.put(np.asarray(block, dtype=np.float32))
 
     def stop(self):
         self._running = False
@@ -277,6 +304,9 @@ class AudioEngine:
             self._stream = None
 
     def alive(self) -> bool:
+        if self.external:
+            return self._running and bool(self.last_block_at) and \
+                time.time() - self.last_block_at <= 2.5
         if not self._running or self._stream is None:
             return False
         if self.last_block_at and time.time() - self.last_block_at > 2.5:

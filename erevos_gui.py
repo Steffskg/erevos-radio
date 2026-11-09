@@ -29,9 +29,10 @@ import erevos_fec as fec
 import erevos_link as link
 import erevos_modem as modem
 import erevos_ptt as pttmod
+import erevos_k1_gui as k1gui
 
 CONFIG_PATH = os.path.expanduser('~/.erevos-radio.json')
-VERSION = '1.0'
+VERSION = '1.1'
 
 VOID, BG, PANEL, CARD, EDGE = '#040a07', '#06110c', '#0a1a12', '#0d2318', '#163d29'
 GREEN, GLOW, MID, DIM, GHOST = '#3ff08a', '#8effc0', '#2a9c63', '#1e6b45', '#134a30'
@@ -86,6 +87,8 @@ S = {
  't_spec': ('  ΦΑΣΜΑ  ', '  SPECTRUM  '),
  't_diag': ('  ΔΙΑΓΝΩΣΤΙΚΑ  ', '  DIAGNOSTICS  '),
  't_help': ('  ΟΔΗΓΟΣ  ', '  GUIDE  '),
+ 't_k1': ('  UV-K1  ', '  UV-K1  '),
+ 'k1_modem_on': ('Λήψη modem από τον UV-K1 μέσω USB-C', 'Modem RX from the UV-K1 over USB-C'),
  'm_file': ('Αρχείο', 'File'),
  'm_radio': ('Ασύρματος', 'Radio'),
  'm_view': ('Προβολή', 'View'),
@@ -367,6 +370,24 @@ HELP = {
    'φεύγει σε 1-3 δευτερόλεπτα, ένα αρχείο 10 KB θέλει γύρω στα 3 λεπτά.\n\n'
    'Με καθαρή γραμμή (καλώδιο) κλείσε τη διόρθωση σφαλμάτων και '
    'διπλασιάζεις την ταχύτητα.'),
+  ('UV-K1 ΜΕ ACCESS RADIO FIRMWARE',
+   'Ο UV-K1 με ACCESS-K1 1.7.0 ή νεότερο συνδέεται με το USB-C και γίνεται το '
+   'μπροστινό τμήμα του σταθμού. Καρτέλα UV-K1:\n\n'
+   '• ΑΣΥΡΜΑΤΟΣ: συχνότητα, διαμόρφωση, σήμα (S-meter), μπαταρία, οι '
+   'λειτουργίες ACCESS (SHIELD, BLIND, μαύρο κουτί, SENTINEL). Συντονισμός '
+   'από εδώ.\n'
+   '• ΑΚΡΟΑΣΗ: ο ήχος λήψης του ασυρμάτου στα ηχεία του υπολογιστή, εγγραφή '
+   'σε WAV (φάκελος ~/erevos-radio-k1). Με «Λήψη modem από τον UV-K1», η '
+   'ΕΝΑΡΞΗ του σταθμού παίρνει τη λήψη από το USB-C: τα μηνύματα EREVOS '
+   'αποκωδικοποιούνται χωρίς καλώδιο ήχου. Η εκπομπή μένει από ηχεία ή '
+   'καλώδιο.\n'
+   '• ΦΑΣΜΑ ΖΩΝΗΣ: ο ασύρματος σαρώνει μια ζώνη, εδώ φαίνεται σαν '
+   'καταρράκτης. Κλικ = συντονισμός εκεί. Όσο σαρώνει δεν λαμβάνει.\n'
+   '• ΗΜΕΡΟΛΟΓΙΟ: κάθε λήψη και εκπομπή που κατέγραψε ο SENTINEL, τα '
+   'σημάδια του ACCESS LINK, τα στιγμιότυπα του ACCESS Waterfall. CSV.\n'
+   '• ΜΑΥΡΟ ΚΟΥΤΙ: οι ηχογραφήσεις του ασυρμάτου, ακρόαση και WAV.\n\n'
+   'Μία θύρα, ένα πρόγραμμα: κλείσε το EREVOS FORGE και το CHIRP πριν τη '
+   'ΣΥΝΔΕΣΗ.'),
   ('ΝΟΜΙΜΟΤΗΤΑ',
    'Εκπέμπεις μόνο στις ζώνες που επιτρέπει η άδειά σου, με το διακριτικό '
    'σου. Η κρυπτογράφηση περιεχομένου δεν επιτρέπεται στις ερασιτεχνικές '
@@ -399,6 +420,21 @@ HELP = {
    '1-3 seconds, a 10 KB file about 3 minutes.\n\n'
    'On a clean line (cable) turn off error correction and you double the '
    'speed.'),
+  ('UV-K1 WITH ACCESS RADIO FIRMWARE',
+   'A UV-K1 with ACCESS-K1 1.7.0 or later on USB-C becomes the station\'s '
+   'front end. UV-K1 tab:\n\n'
+   '• RADIO: frequency, modulation, signal (S-meter), battery, the ACCESS '
+   'modes (SHIELD, BLIND, black box, SENTINEL). Tune it from here.\n'
+   '• LISTEN: the radio\'s RX audio on the computer\'s speakers, recorded '
+   'to WAV (folder ~/erevos-radio-k1). With "Modem RX from the UV-K1", the '
+   'station\'s START takes its RX from USB-C: EREVOS messages are decoded '
+   'without an audio cable. Transmitting stays on speakers or cable.\n'
+   '• BAND SCOPE: the radio sweeps a band, shown as a waterfall. Click = '
+   'tune there. The radio does not receive while it sweeps.\n'
+   '• LOGBOOK: every reception and transmission SENTINEL logged, ACCESS LINK '
+   'marks, ACCESS Waterfall snapshots. CSV.\n'
+   '• BLACK BOX: the radio\'s recordings, play and WAV.\n\n'
+   'One port, one program: close EREVOS FORGE and CHIRP before CONNECT.'),
   ('LEGALITY',
    'Transmit only in the bands your licence allows, using your callsign. '
    'Content encryption is not permitted on amateur bands.')],
@@ -872,12 +908,13 @@ class ErevosApp:
         h_net, self.tab_net = self._scroll_tab()
         self.tab_spec = tk.Frame(self.nb, bg=BG)
         self.tab_diag = tk.Frame(self.nb, bg=BG)
+        h_k1, self.tab_k1 = self._scroll_tab()
         h_help, self.tab_help = self._scroll_tab()
 
         for w, k in ((self.tab_main, 't_main'), (h_conn, 't_conn'),
                      (h_modem, 't_modem'), (h_net, 't_net'),
-                     (self.tab_spec, 't_spec'), (self.tab_diag, 't_diag'),
-                     (h_help, 't_help')):
+                     (self.tab_spec, 't_spec'), (h_k1, 't_k1'),
+                     (self.tab_diag, 't_diag'), (h_help, 't_help')):
             self.nb.add(w, text=self.t(k))
 
         self._build_main()
@@ -886,6 +923,7 @@ class ErevosApp:
         self._build_net()
         self._build_spec()
         self._build_diag()
+        self.k1 = k1gui.K1Tab(self, self.tab_k1)
         self._build_help()
 
     def _scroll_tab(self):
@@ -1413,7 +1451,10 @@ class ErevosApp:
                 vox=self.v_vox.get(), ptt=self.ptt,
                 prefer_duplex=(self.v_engine.get() == 'duplex'),
                 on_event=lambda kind, **kw: self.events.put((kind, kw)))
+            k1_rx = self.k1.modem_source(self.station.rx)
             self.station.start()
+            if k1_rx:
+                self._say(self.t('k1_modem_on'), 'ok')
         except Exception as e:                          # noqa: BLE001
             txt = str(e).lower()
             if any(k in txt for k in ('unavailable', '-9985', '-9996',
@@ -1445,6 +1486,7 @@ class ErevosApp:
         self._save()
 
     def _stop(self):
+        self.k1.modem_release()
         if self.station:
             with contextlib.suppress(Exception):
                 self.station.stop()
@@ -1957,11 +1999,15 @@ class ErevosApp:
              'inbox': self.v_inbox.get(),
              'verbose': self.v_verbose.get()}
         with contextlib.suppress(Exception):
+            d.update(self.k1.settings())
+        with contextlib.suppress(Exception):
             with open(CONFIG_PATH, 'w') as fh:
                 json.dump(d, fh, indent=2, ensure_ascii=False)
 
     def _close(self):
         self._save()
+        with contextlib.suppress(Exception):
+            self.k1.disconnect()
         if self.station:
             with contextlib.suppress(Exception):
                 self.station.stop()

@@ -11,7 +11,7 @@ import pytest
 from conftest import ROOT
 
 MODULES = ['erevos_modem', 'erevos_fec', 'erevos_audio', 'erevos_link',
-           'erevos_ptt', 'erevos_debug']
+           'erevos_ptt', 'erevos_debug', 'erevos_k1']
 
 
 @pytest.mark.parametrize('name', MODULES)

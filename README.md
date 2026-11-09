@@ -138,6 +138,29 @@ python3 erevos_fec.py --selftest
 Received files go to `~/erevos_inbox` (changeable in the NETWORK tab).
 Settings are stored in `~/.erevos-radio.json`.
 
+## UV-K1 with ACCESS RADIO FIRMWARE
+
+A Quansheng UV-K1 running ACCESS-K1 1.7.0 or later (the author's firmware)
+becomes the station's front end over its USB-C port — the **UV-K1** tab:
+
+- **Radio** — frequency, modulation, S-meter, battery and the firmware's
+  modes; tune the VFO from the computer.
+- **Listen** — the radio's own RX audio (8 kHz) on the computer's speakers,
+  recorded to WAV. With *Modem RX from the UV-K1* the station receives
+  through USB-C: EREVOS frames are decoded with no audio cable at all.
+  Transmitting still goes through speakers or a cable.
+- **Band scope** — the radio sweeps a band (about 1 ms a point), shown as a
+  waterfall; a click tunes there.
+- **Logbook** — SENTINEL's record of every reception and transmission, ACCESS
+  LINK marks and ACCESS Waterfall snapshots, read from the radio's flash; CSV.
+- **Black box** — the radio's own recordings (IMA ADPCM) to WAV, or played.
+
+EREVOS RADIO never writes to the radio's record store (ACCESS FS) and never
+transmits through the radio. Tuning sets the VFO the way a keypad entry
+does, and the radio keeps it as it keeps any keypad entry.
+Command line: `python3 erevos_k1.py` (state), `--sweep START STOP`,
+`--tune FREQ`, `--logbook`, `--blackbox DIR` (10 Hz units). Linux and macOS.
+
 ## Frame format
 
 So that others can build compatible stations:
@@ -176,6 +199,12 @@ channel in real time (about 1.5 minutes): text, text in noise, a long
 Greek message split into several frames, a file transfer, and recovery
 after both acknowledgements of a frame are lost. GitHub Actions runs
 everything on Linux and Windows for every change.
+
+`tests/test_k1.py` and `tests/test_k1_gui.py` run the UV-K1 link against a
+model of the radio from the ACCESS-K1 repository (`tests/host/access_fs_radio.c`,
+the firmware's own storage code plus a model of the radio side):
+`ACCESS_FS_RADIO=/path/to/access_fs_radio python3 -m pytest`. One of them sends
+an EREVOS frame as the radio's RX audio and decodes it from the USB-C stream.
 
 ## Legal
 
@@ -231,6 +260,12 @@ python3 erevos_gui.py
 **Χρήση.** Γράψε το διακριτικό σου πάνω δεξιά, πάτα **ΕΝΑΡΞΗ**, γράψε
 μήνυμα και πάτα **ΑΠΟΣΤΟΛΗ**. Και οι δύο άκρες χρειάζονται ίδιες ρυθμίσεις
 στην καρτέλα ΜΟΝΤΕΜ. Η γλώσσα αλλάζει από το μενού (Ελληνικά / English).
+
+**UV-K1.** Ένας UV-K1 με ACCESS-K1 1.7.0 ή νεότερο στο USB-C γίνεται το
+μπροστινό τμήμα του σταθμού (καρτέλα UV-K1): κατάσταση και συντονισμός,
+ακρόαση και εγγραφή WAV, λήψη μηνυμάτων EREVOS κατευθείαν από το USB-C
+χωρίς καλώδιο ήχου, καταρράκτης ζώνης με κλικ για συντονισμό, το
+ημερολόγιο SENTINEL και οι ηχογραφήσεις του μαύρου κουτιού.
 
 **Νομιμότητα.** Εκπέμπεις μόνο όπου και όπως επιτρέπει η άδειά σου, με το
 διακριτικό σου. Το πρόγραμμα δεν κρυπτογραφεί.
