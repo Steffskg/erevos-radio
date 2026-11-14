@@ -207,6 +207,11 @@ the firmware's own storage code plus a model of the radio side):
 `ACCESS_FS_RADIO=/path/to/access_fs_radio python3 -m pytest`. One of them sends
 an EREVOS frame as the radio's RX audio and decodes it from the USB-C stream.
 
+`tests/test_gui_real.py` opens the real window where there is a display
+(`xvfb-run -a python3 -m pytest` gives one on a machine without a screen):
+which tab each key opens, that a language change rebuilds everything without
+an error and keeps the UV-K1 link, and that the sliders move their value.
+
 ## Legal
 
 Transmit only on frequencies, power levels and modes your licence allows,

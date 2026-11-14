@@ -217,7 +217,8 @@ class AudioEngine:
                 if self.fallback:
                     self.error = (f'η συσκευή {device_name(self.in_dev)} '
                                   f'ήταν πιασμένη — χρήση '
-                                  f'{device_name(dev)}')
+                                  f'{device_name(dev)} / device busy, '
+                                  f'using {device_name(dev)}')
                 return
             except Exception as e:                      # noqa: BLE001
                 last = e
@@ -532,7 +533,7 @@ class AudioEngine:
 
     def cpu_hint(self) -> str:
         if self.overflows > 5:
-            return 'υπερφόρτωση επεξεργαστή'
+            return 'υπερφόρτωση επεξεργαστή / CPU overload'
         return 'ok'
 
 

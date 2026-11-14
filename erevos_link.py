@@ -224,7 +224,8 @@ class Station:
                     if not self.rx.tx_active and not self.rx.alive():
                         self.on_event('warn',
                                       message='Το ρεύμα ήχου έπεσε — '
-                                              'επανεκκίνηση')
+                                              'επανεκκίνηση / audio stream '
+                                              'dropped — restarting')
                         with contextlib.suppress(Exception):
                             self.rx.restart()
             except Exception as e:                       # noqa: BLE001

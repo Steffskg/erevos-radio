@@ -91,6 +91,9 @@ class Root(Widget):
             self.later.append(fn)
         return 'after#'
 
+    def winfo_children(self):
+        return []
+
     def run_later(self, rounds=3):
         for _ in range(rounds):
             todo, self.later = self.later, []
@@ -150,6 +153,85 @@ def test_window_builds(gui):
     assert app.k1.t('tab').strip() == 'UV-K1'
     assert app.k1.v_info.get() in ('No radio connected.', 'Δεν είναι συνδεδεμένος ασύρματος.')
     assert set(app.k1.settings()) >= {'k1_port', 'k1_modem', 'k1_from'}
+
+
+def test_language_change_keeps_the_tab(gui):
+    """The whole window is rebuilt on a language change: the UV-K1 tab must
+    stay the same object (its link, sweeps and tables live in it) and take
+    the new parent and the new texts."""
+    app, root = gui
+    tab = app.k1
+    tab.scope_rows = [[-120.0] * 8]
+    tab.scope_span = (14400000, 1250, 8)
+    before = app.lang
+    app._set_lang('en' if before == 'el' else 'el')
+    assert app.k1 is tab and tab.f is app.tab_k1
+    assert app.lang != before
+    assert tab.v_info.get() == tab.t('not_conn')
+    assert app.v_state.get() == app.t('idle') and app.v_status.get() == app.t('st_ready')
+    root.run_later(1)                   # the scope's repaint in the new canvas
+    app._set_lang(before)
+    assert tab.v_info.get() == tab.t('not_conn')
+
+
+def test_a_file_transfer_can_be_cancelled(gui, monkeypatch, tmp_path):
+    """The CANCEL button was missing: cancel_flag was wired into send_file
+    but nothing ever set it, so a long transfer could not be stopped."""
+    app, root = gui
+    import erevos_gui as G
+    path = tmp_path / 'big.bin'
+    path.write_bytes(b'x' * 4096)
+    sent = {}
+
+    class Station:
+        call = 'TEST'
+
+        def estimate_seconds(self, n, ratio=1.0):
+            return 60.0
+
+        def send_file(self, dst, p, cancel=None):
+            sent['cancel'] = cancel
+            while not cancel():
+                time.sleep(0.01)
+            return False
+    app.station = Station()
+    app.busy = False
+    app.v_dst.set('EREVOS2')
+    monkeypatch.setattr(G.filedialog, 'askopenfilename', lambda *a, **k: str(path))
+    monkeypatch.setattr(G.messagebox, 'askyesno', lambda *a, **k: True)
+    app._send_file()
+    end = time.time() + 3
+    while 'cancel' not in sent and time.time() < end:
+        time.sleep(0.02)
+    assert sent['cancel'] is not None and sent['cancel']() is False
+    app._cancel_tx()
+    assert sent['cancel']() is True
+    end = time.time() + 3
+    while app.busy and time.time() < end:
+        time.sleep(0.02)
+    assert not app.busy
+
+
+def test_scope_picture(gui):
+    """The band scope's waterfall as one picture: a PPM of the canvas width,
+    three rows a sweep, the strongest column the brightest."""
+    app, root = gui
+    tab = app.k1
+    rows = [[-120.0] * 16 for _ in range(4)]
+    for r in rows:
+        r[10] = -60.0
+    tab.scope_rows = rows
+    tab.scope_span = (14400000, 1250, 16)
+    a, lo, hi = tab._scope_levels()
+    assert lo < -120 < hi and a.shape == (4, 16)
+    ppm = tab._waterfall_image(a, lo, hi, 160, 60)
+    head, body = ppm.split(b'\n', 1)
+    assert head == b'P6 160 12 255' and len(body) == 160 * 12 * 3
+    px = np.frombuffer(body, dtype=np.uint8).reshape(12, 160, 3).astype(int).sum(axis=2)
+    assert px[0, 105] > px[0, 20] + 200             # column 10 of 16 -> x 100..109
+    tab._paint_scope()
+    assert 'peak 144.12500' in tab.v_scopeinfo.get() and '4 sweeps' in tab.v_scopeinfo.get()
+    assert tab._nice_step(200000, 8) == 50000 and tab._nice_step(999, 8) == 200
 
 
 def wait_jobs(tab, root, seconds=8.0):
@@ -213,5 +295,17 @@ def test_tab_against_the_radio(gui, radio):
     wavs = os.listdir(importlib.import_module('erevos_k1_gui').OUT_DIR)
     assert any(w.endswith('.wav') for w in wavs)
     tab.modem_release()
+    # two requests in a row: the second waits its turn (it used to be dropped
+    # with "the radio is working" whenever the 1 s state poll was in flight)
+    tab._poll_state()
+    tab._load_log()
+    tab._load_bbox()
+    assert tab.busy and len(tab.pending) == 2
+    wait_jobs(tab, root)
+    assert tab.logbook is not None and tab.v_bboxinfo.get() == '0' and not tab.pending
+    # and a language change with the radio connected keeps the link
+    app._set_lang('en' if app.lang == 'el' else 'el')
+    assert app.k1 is tab and tab.k is not None
+    assert tab.v_info.get().startswith('ACCESS-K1 1.')
     assert tab.engine is None
     np.testing.assert_equal(tab.k.frames > 100, True)

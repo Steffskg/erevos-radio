@@ -32,10 +32,11 @@ import erevos_ptt as pttmod
 import erevos_k1_gui as k1gui
 
 CONFIG_PATH = os.path.expanduser('~/.erevos-radio.json')
-VERSION = '1.1'
+VERSION = '1.2'
 
 VOID, BG, PANEL, CARD, EDGE = '#040a07', '#06110c', '#0a1a12', '#0d2318', '#163d29'
 GREEN, GLOW, MID, DIM, GHOST = '#3ff08a', '#8effc0', '#2a9c63', '#1e6b45', '#134a30'
+FAINT = '#2e8f60'      # δευτερεύον κείμενο που πρέπει να διαβάζεται (το GHOST μόνο για διακόσμηση)
 AMBER, RED, CYAN = '#ffb02e', '#ff5f56', '#3fe0f0'
 
 # Η γραμματοσειρά επιλέγεται στην εκκίνηση: το DejaVu υπάρχει σε Linux,
@@ -246,6 +247,13 @@ S = {
  'ready3': ('Για να δεις ότι δουλεύει χωρίς ήχο: ΔΙΑΓΝΩΣΤΙΚΑ → ΕΠΙΔΕΙΞΗ.',
             'To verify it works with no sound: DIAGNOSTICS → DEMO.'),
  'st_ready': ('έτοιμο', 'ready'),
+ 'b_cancel': ('■ ΑΚΥΡΟ', '■ CANCEL'),
+ 'cancelling': ('Ακύρωση: σταματά στο επόμενο τμήμα…', 'Cancelling: it stops at the next chunk…'),
+ 'cancelled': ('Η αποστολή σταμάτησε. Ο παραλήπτης δεν θα γράψει το αρχείο.',
+               'The transfer stopped. The other end will not write the file.'),
+ 'audio_devs': ('ήχος: {} είσοδοι / {} έξοδοι', 'audio: {} in / {} out'),
+ 'no_audio': ('Δεν βρέθηκε συσκευή ήχου. Η καρτέλα UV-K1 και η ΔΟΚΙΜΗ ΧΩΡΙΣ ΗΧΟ δουλεύουν και χωρίς.',
+              'No audio device found. The UV-K1 tab and the DEMO work without one.'),
  'st_listen': ('ακρόαση', 'listening'),
  'st_busy': ('κανάλι κατειλημμένο — αναμονή', 'channel busy — waiting'),
  'st_rx': ('λήψη', 'receiving'),
@@ -552,16 +560,32 @@ class ErevosApp:
         s.configure('.', background=BG, foreground=GREEN, fieldbackground=CARD,
                     bordercolor=EDGE, lightcolor=EDGE, darkcolor=VOID)
         s.configure('TNotebook', background=VOID, borderwidth=0, tabmargins=0)
-        s.configure('TNotebook.Tab', background=VOID, foreground=DIM,
-                    padding=(18, 10), font=MONO_S, borderwidth=0)
-        s.map('TNotebook.Tab', background=[('selected', BG)],
-              foreground=[('selected', GLOW)])
+        s.configure('TNotebook.Tab', background=VOID, foreground=MID,
+                    padding=(16, 9), font=MONO_S, borderwidth=0)
+        # ίδιο περιθώριο και διαστάσεις για την επιλεγμένη καρτέλα: οι
+        # καρτέλες δεν μετακινούνται όταν αλλάζεις
+        s.map('TNotebook.Tab', background=[('selected', BG), ('active', PANEL)],
+              foreground=[('selected', GLOW), ('active', GREEN)],
+              padding=[('selected', (16, 9))], expand=[('selected', (0, 0, 0, 0))])
         s.configure('TCombobox', fieldbackground=CARD, background=CARD,
                     foreground=GREEN, arrowcolor=MID, borderwidth=0,
                     selectbackground=CARD, selectforeground=GLOW)
         s.map('TCombobox', fieldbackground=[('readonly', CARD)])
-        s.configure('Vertical.TScrollbar', background=CARD, troughcolor=BG,
-                    bordercolor=BG, arrowcolor=DIM, borderwidth=0)
+        s.configure('Vertical.TScrollbar', background=EDGE, troughcolor=BG,
+                    bordercolor=BG, lightcolor=EDGE, darkcolor=EDGE,
+                    arrowcolor=MID, borderwidth=0, relief='flat', width=12)
+        s.map('Vertical.TScrollbar',
+              background=[('disabled', BG), ('active', DIM)],
+              troughcolor=[('disabled', BG)], arrowcolor=[('disabled', BG)],
+              lightcolor=[('disabled', BG)], darkcolor=[('disabled', BG)])
+        s.configure('Treeview', background=PANEL, fieldbackground=PANEL,
+                    foreground=GREEN, font=MONO_S, borderwidth=0, rowheight=22)
+        s.map('Treeview', background=[('selected', DIM)],
+              foreground=[('selected', GLOW)])
+        s.configure('Treeview.Heading', background=CARD, foreground=MID,
+                    font=MONO_XS, borderwidth=0, relief='flat', padding=(6, 5))
+        s.map('Treeview.Heading', background=[('active', EDGE)],
+              foreground=[('active', GLOW)])
         s.configure('Horizontal.TProgressbar', background=GREEN,
                     troughcolor=CARD, borderwidth=0, thickness=6)
         self.root.option_add('*TCombobox*Listbox.background', CARD)
@@ -583,7 +607,7 @@ class ErevosApp:
         return b
 
     def _hint(self, p, text, pady=(2, 0), wrap=820):
-        w = tk.Label(p, text=text, bg=p['bg'], fg=GHOST, font=MONO_XS,
+        w = tk.Label(p, text=text, bg=p['bg'], fg=FAINT, font=MONO_XS,
                      anchor='w', justify='left', wraplength=wrap)
         w.pack(anchor='w', pady=pady)
         return w
@@ -598,7 +622,7 @@ class ErevosApp:
         tk.Label(bar, text='▐ ' + title, bg=CARD, fg=GLOW,
                  font=MONO_B).pack(side='left')
         if sub:
-            tk.Label(bar, text=sub, bg=CARD, fg=GHOST,
+            tk.Label(bar, text=sub, bg=CARD, fg=FAINT,
                      font=MONO_XS).pack(side='right')
         return c
 
@@ -609,7 +633,7 @@ class ErevosApp:
                  width=26, anchor='w').pack(side='left')
         factory(row).pack(side='left')
         if explain:
-            tk.Label(row, text=explain, bg=p['bg'], fg=GHOST, font=MONO_XS,
+            tk.Label(row, text=explain, bg=p['bg'], fg=FAINT, font=MONO_XS,
                      anchor='w', justify='left',
                      wraplength=420).pack(side='left', padx=(14, 0))
 
@@ -621,12 +645,52 @@ class ErevosApp:
                           highlightbackground=EDGE, readonlybackground=CARD)
 
     def _scale(self, p, var, lo, hi, step, length=220):
-        return tk.Scale(p, from_=lo, to=hi, resolution=step,
-                        orient='horizontal', variable=var, length=length,
-                        bg=CARD, fg=GREEN, troughcolor=BG,
-                        highlightthickness=0, bd=0, font=MONO_XS,
-                        activebackground=GLOW, sliderrelief='flat',
-                        sliderlength=18, width=10)
+        """Ρυθμιστικό ζωγραφισμένο στο θέμα (το tk.Scale βάφει τον δρομέα
+        με το χρώμα του φόντου: δεν φαινόταν). Σύρσιμο, κλικ, βελάκια."""
+        H, PAD = 34, 10
+        c = tk.Canvas(p, width=length, height=H, bg=p['bg'], highlightthickness=0,
+                      takefocus=1, cursor='hand2')
+        decimals = max(0, len(f'{step}'.rstrip('0').split('.')[-1])) if step < 1 else 0
+
+        def paint(*_):
+            try:
+                c.delete('all')
+            except tk.TclError:
+                return
+            try:
+                v = float(var.get())
+            except (tk.TclError, ValueError):
+                v = lo
+            t = 0.0 if hi == lo else clamp((v - lo) / (hi - lo), 0.0, 1.0)
+            x = PAD + t * (length - 2 * PAD)
+            c.create_rectangle(PAD, 22, length - PAD, 26, fill=VOID, outline=EDGE)
+            c.create_rectangle(PAD, 22, x, 26, fill=MID, outline='')
+            c.create_rectangle(x - 5, 16, x + 5, 32, fill=GREEN, outline=GLOW)
+            c.create_text(clamp(x, 18, length - 18), 7, text=f'{v:.{decimals}f}',
+                          fill=GLOW, font=MONO_XS)
+
+        def put(v):
+            v = clamp(round((v - lo) / step) * step + lo, lo, hi)
+            var.set(round(v, 6))
+
+        def at(e):
+            c.focus_set()
+            put(lo + clamp((e.x - PAD) / (length - 2 * PAD), 0.0, 1.0) * (hi - lo))
+
+        def nudge(d):
+            with contextlib.suppress(tk.TclError, ValueError):
+                put(float(var.get()) + d * step)
+
+        c.bind('<Button-1>', at)
+        c.bind('<B1-Motion>', at)
+        c.bind('<Left>', lambda e: nudge(-1))
+        c.bind('<Right>', lambda e: nudge(1))
+        c.bind('<MouseWheel>', lambda e: nudge(1 if e.delta > 0 else -1))
+        c.bind('<Button-4>', lambda e: (nudge(1), 'break')[1])
+        c.bind('<Button-5>', lambda e: (nudge(-1), 'break')[1])
+        var.trace_add('write', paint)
+        paint()
+        return c
 
     def _check(self, p, var):
         return tk.Checkbutton(p, variable=var, bg=p['bg'], fg=GREEN,
@@ -801,7 +865,7 @@ class ErevosApp:
 
         m = sub()
         m.add_command(label=self.t('mi_guide'), accelerator='F1',
-                      command=lambda: self.nb.select(6))
+                      command=lambda: self.nb.select(self.h_help))
         m.add_command(label=self.t('mi_keys'), command=self._show_keys)
         m.add_separator()
         m.add_command(label=self.t('mi_about'), command=self._show_about)
@@ -816,7 +880,7 @@ class ErevosApp:
         r.bind('<Control-d>', lambda e: self._demo())
         r.bind('<Control-l>', lambda e: self._clear_log())
         r.bind('<Control-q>', lambda e: self._close())
-        r.bind('<F1>', lambda e: self.nb.select(6))
+        r.bind('<F1>', lambda e: self.nb.select(self.h_help))
 
     def _set_lang(self, lang):
         if lang == self.lang:
@@ -830,6 +894,16 @@ class ErevosApp:
         self.root.config(menu=tk.Menu(self.root))
         self._build_all()
         self._apply_modem(silent=True)
+        # οι ενδείξεις κατάστασης στη νέα γλώσσα, ο σταθμός όπως ήταν
+        if self.station:
+            self.v_state.set(f'{self.station.call}  ·  {self.t("listen")}')
+            self.v_status.set(self.t('st_listen'))
+            self.btn_start.configure(text=self.t('stop'), bg=CARD, fg=RED,
+                                     activebackground=CARD, highlightbackground=RED)
+            self._set_lamp(GREEN, ring=True)
+        else:
+            self.v_state.set(self.t('idle'))
+            self.v_status.set(self.t('st_ready'))
         self._say(self.t('ready'), 'ok')
 
     # =============================================================== ΔΟΜΗ
@@ -853,18 +927,18 @@ class ErevosApp:
         logo.pack(side='left')
         tk.Label(logo, text='EREVOS', bg=PANEL, fg=GREEN,
                  font=MONO_L).pack(side='left')
-        tk.Label(logo, text='RADIO', bg=PANEL, fg=DIM,
+        tk.Label(logo, text='RADIO', bg=PANEL, fg=MID,
                  font=MONO_L).pack(side='left', padx=(8, 0))
-        tk.Label(logo, text='v' + VERSION, bg=PANEL, fg=GHOST,
+        tk.Label(logo, text='v' + VERSION, bg=PANEL, fg=FAINT,
                  font=MONO_XS).pack(side='left', padx=(8, 0), pady=(6, 0))
 
         self.lamp = tk.Canvas(inner, width=16, height=16, bg=PANEL,
                               highlightthickness=0)
         self.lamp.pack(side='left', padx=(28, 8))
-        tk.Label(inner, textvariable=self.v_state, bg=PANEL, fg=DIM,
+        tk.Label(inner, textvariable=self.v_state, bg=PANEL, fg=MID,
                  font=MONO_B).pack(side='left')
 
-        tk.Label(inner, text=self.t('audio_live'), bg=PANEL, fg=GHOST,
+        tk.Label(inner, text=self.t('audio_live'), bg=PANEL, fg=FAINT,
                  font=MONO_XS).pack(side='left', padx=(28, 6))
         tk.Label(inner, textvariable=self.v_audio, bg=PANEL, fg=MID,
                  font=MONO_XS).pack(side='left')
@@ -874,7 +948,7 @@ class ErevosApp:
         self.btn_start.pack(side='right')
         self._entry(inner, self.v_call, 10, MONO_B, 'center').pack(
             side='right', padx=(0, 14), ipady=7)
-        tk.Label(inner, text=self.t('call'), bg=PANEL, fg=GHOST,
+        tk.Label(inner, text=self.t('call'), bg=PANEL, fg=FAINT,
                  font=MONO_XS).pack(side='right', padx=(0, 8))
         tk.Frame(h, bg=EDGE, height=1).pack(fill='x')
         self._set_lamp(GHOST)
@@ -895,7 +969,9 @@ class ErevosApp:
                  font=MONO_S).pack(side='left')
         self.prog = ttk.Progressbar(f, length=230, mode='determinate')
         self.prog.pack(side='right')
-        tk.Label(f, textvariable=self.v_stats, bg=PANEL, fg=GHOST,
+        self.btn_cancel = self._btn(f, self.t('b_cancel'), self._cancel_tx, 'amber')
+        # πακετάρεται μόνο όσο στέλνεται αρχείο (_cancel_shown)
+        tk.Label(f, textvariable=self.v_stats, bg=PANEL, fg=FAINT,
                  font=MONO_XS).pack(side='right', padx=(0, 18))
 
     def _tabs(self):
@@ -923,7 +999,11 @@ class ErevosApp:
         self._build_net()
         self._build_spec()
         self._build_diag()
-        self.k1 = k1gui.K1Tab(self, self.tab_k1)
+        self.h_help = h_help
+        if getattr(self, 'k1', None):               # αλλαγή γλώσσας: η σύνδεση μένει
+            self.k1.rebuild(self.tab_k1)
+        else:
+            self.k1 = k1gui.K1Tab(self, self.tab_k1)
         self._build_help()
 
     def _scroll_tab(self):
@@ -966,7 +1046,7 @@ class ErevosApp:
         f = self.tab_main
 
         # --- Η ΓΡΑΜΜΗ ΑΠΟΣΤΟΛΗΣ ΚΑΡΦΩΝΕΤΑΙ ΚΑΤΩ ΠΡΩΤΗ ---
-        tk.Label(f, text=self.t('cq_hint'), bg=BG, fg=GHOST, font=MONO_XS,
+        tk.Label(f, text=self.t('cq_hint'), bg=BG, fg=FAINT, font=MONO_XS,
                  anchor='w').pack(side='bottom', fill='x', pady=(6, 2))
 
         cwrap = tk.Frame(f, bg=EDGE, padx=1, pady=1)
@@ -974,7 +1054,7 @@ class ErevosApp:
         c = tk.Frame(cwrap, bg=PANEL, padx=10, pady=10)
         c.pack(fill='x')
 
-        tk.Label(c, text=self.t('to'), bg=PANEL, fg=GHOST,
+        tk.Label(c, text=self.t('to'), bg=PANEL, fg=FAINT,
                  font=MONO_XS).pack(side='left', padx=(0, 6))
         self._entry(c, self.v_dst, 10, MONO_S, 'center').pack(side='left',
                                                               ipady=7)
@@ -1015,13 +1095,13 @@ class ErevosApp:
         self.log = tk.Text(lin, bg=PANEL, fg=GREEN, bd=0, wrap='word',
                            font=MONO, padx=14, pady=12, state='disabled',
                            insertbackground=GREEN, spacing1=1, spacing3=4,
-                           selectbackground=DIM, height=8)
+                           selectbackground=DIM, height=8, highlightthickness=0)
         self.log.pack(side='left', fill='both', expand=True)
         sb = ttk.Scrollbar(lin, command=self.log.yview)
         sb.pack(side='right', fill='y')
         self.log.configure(yscrollcommand=sb.set)
-        for tag, col in (('sys', DIM), ('me', CYAN), ('them', GLOW),
-                         ('warn', AMBER), ('err', RED), ('time', GHOST),
+        for tag, col in (('sys', FAINT), ('me', CYAN), ('them', GLOW),
+                         ('warn', AMBER), ('err', RED), ('time', DIM),
                          ('ok', GREEN)):
             self.log.tag_configure(tag, foreground=col)
         self._editable(self.log, readonly=True)
@@ -1030,7 +1110,7 @@ class ErevosApp:
         right.pack(side='right', fill='y', padx=(14, 0))
         right.pack_propagate(False)
 
-        tk.Label(right, text=self.t('stations'), bg=BG, fg=GHOST,
+        tk.Label(right, text=self.t('stations'), bg=BG, fg=FAINT,
                  font=MONO_XS, anchor='w').pack(fill='x')
         pf = tk.Frame(right, bg=EDGE, padx=1, pady=1)
         pf.pack(fill='both', expand=True, pady=(4, 12))
@@ -1041,13 +1121,13 @@ class ErevosApp:
         self.peers.pack(fill='both', expand=True)
         self.peers.bind('<<ListboxSelect>>', self._pick_peer)
 
-        tk.Label(right, text=self.t('rxlevel'), bg=BG, fg=GHOST,
+        tk.Label(right, text=self.t('rxlevel'), bg=BG, fg=FAINT,
                  font=MONO_XS, anchor='w').pack(fill='x')
         self.meter = tk.Canvas(right, height=18, bg=PANEL,
                                highlightthickness=1, highlightbackground=EDGE)
         self.meter.pack(fill='x', pady=(4, 12))
 
-        tk.Label(right, text=self.t('linkinfo'), bg=BG, fg=GHOST,
+        tk.Label(right, text=self.t('linkinfo'), bg=BG, fg=FAINT,
                  font=MONO_XS, anchor='w').pack(fill='x')
         tk.Label(right, textvariable=self.v_linkinfo, bg=BG, fg=MID,
                  font=MONO_XS, justify='left', anchor='w').pack(fill='x',
@@ -1074,7 +1154,7 @@ class ErevosApp:
                            font=MONO_S, activebackground=CARD,
                            activeforeground=GLOW, highlightthickness=0, bd=0,
                            command=self._mode_changed).pack(anchor='w')
-            tk.Label(row, text=self.t(dk), bg=CARD, fg=GHOST, font=MONO_XS,
+            tk.Label(row, text=self.t(dk), bg=CARD, fg=FAINT, font=MONO_XS,
                      wraplength=740, justify='left').pack(anchor='w',
                                                           padx=(26, 0))
 
@@ -1286,10 +1366,10 @@ class ErevosApp:
         f = self.tab_spec
         top = tk.Frame(f, bg=BG)
         top.pack(fill='x', pady=(10, 6))
-        tk.Label(top, text=self.t('wf_title'), bg=BG, fg=GHOST,
+        tk.Label(top, text=self.t('wf_title'), bg=BG, fg=FAINT,
                  font=MONO_XS).pack(side='left')
         tk.Checkbutton(top, text=self.t('wf_live'), variable=self.v_wfon,
-                       bg=BG, fg=DIM, selectcolor=VOID, activebackground=BG,
+                       bg=BG, fg=MID, selectcolor=VOID, activebackground=BG,
                        activeforeground=GREEN, font=MONO_XS,
                        highlightthickness=0, bd=0).pack(side='right')
 
@@ -1298,7 +1378,7 @@ class ErevosApp:
         self.wf = tk.Canvas(wrap, bg=VOID, highlightthickness=0)
         self.wf.pack(fill='both', expand=True)
 
-        tk.Label(f, text=self.t('sp_title'), bg=BG, fg=GHOST, font=MONO_XS,
+        tk.Label(f, text=self.t('sp_title'), bg=BG, fg=FAINT, font=MONO_XS,
                  anchor='w').pack(fill='x', pady=(10, 4))
         w2 = tk.Frame(f, bg=EDGE, padx=1, pady=1)
         w2.pack(fill='x')
@@ -1324,7 +1404,7 @@ class ErevosApp:
         wrap.pack(fill='both', expand=True, pady=(0, 10))
         self.diag = tk.Text(wrap, bg=VOID, fg=GREEN, bd=0, wrap='none',
                             font=MONO_S, padx=14, pady=12, state='disabled',
-                            selectbackground=DIM)
+                            selectbackground=DIM, highlightthickness=0)
         self.diag.pack(side='left', fill='both', expand=True)
         sb = ttk.Scrollbar(wrap, command=self.diag.yview)
         sb.pack(side='right', fill='y')
@@ -1368,7 +1448,7 @@ class ErevosApp:
         self._diag_run(fec._selftest, 'FEC')
 
     def _demo(self):
-        self.nb.select(5)
+        self.nb.select(self.tab_diag)
         self._apply_modem(silent=True)
         el = self.lang == 'el'
 
@@ -1520,6 +1600,19 @@ class ErevosApp:
             self.events.put(('done', {'ok': ok}))
         threading.Thread(target=run, daemon=True).start()
 
+    def _cancel_shown(self, on):
+        if on:
+            self.btn_cancel.pack(side='right', padx=(0, 10))
+        else:
+            self.btn_cancel.pack_forget()
+
+    def _cancel_tx(self):
+        """Το αρχείο που φεύγει σταματά στο επόμενο τμήμα: το τρέχον
+        πλαίσιο τελειώνει κανονικά (δεν κόβεται η εκπομπή στη μέση)."""
+        self.cancel_flag = True
+        self.btn_cancel.configure(state='disabled')
+        self._say(self.t('cancelling'), 'warn')
+
     def _send_text(self):
         if not self._guard():
             return
@@ -1560,6 +1653,8 @@ class ErevosApp:
                           f'{self.t("proceed")}'):
             return
         self.cancel_flag = False
+        self.btn_cancel.configure(state='normal')
+        self._cancel_shown(True)
         self._say(f'► {dst:<9} file "{os.path.basename(path)}" '
                   f'({size} bytes)', 'me')
         self.prog.configure(mode='determinate', value=0)
@@ -1643,7 +1738,7 @@ class ErevosApp:
         self._reset_link()
         self._save()
         self._say(self.t('auto_done'), 'ok')
-        self.nb.select(0)
+        self.nb.select(self.tab_main)
 
     def _calibrate(self):
         if not self.station:
@@ -1659,9 +1754,9 @@ class ErevosApp:
     def _startup_check(self):
         try:
             ni, no = len(audio.device_list('in')), len(audio.device_list('out'))
-            self._say(f'audio: {ni} in / {no} out', 'sys')
+            self._say(self.t('audio_devs').format(ni, no), 'sys')
             if not ni or not no:
-                self._say('no audio device found', 'err')
+                self._say(self.t('no_audio'), 'err')
         except Exception as e:                          # noqa: BLE001
             self._say(str(e), 'err')
 
@@ -1791,14 +1886,16 @@ class ErevosApp:
             self._say(f'  retry {kw["attempt"]} '
                       f'({kw["seq"]+1}/{kw["total"]})', 'warn')
         elif kind == 'cancelled':
-            self._say('cancelled', 'warn')
+            self._say(self.t('cancelled'), 'warn')
         elif kind == 'done':
             self.prog.stop()
             self.prog.configure(mode='determinate', value=0)
+            self._cancel_shown(False)
             self.v_status.set(self.t('st_listen') if self.station
                               else self.t('st_ready'))
-            if not kw.get('ok'):
+            if not kw.get('ok') and not self.cancel_flag:
                 self._say(self.t('no_ack'), 'warn')
+            self.cancel_flag = False
         elif kind == 'info':
             self._say(kw['text'], 'ok')
         elif kind == 'diag':
@@ -1893,7 +1990,7 @@ class ErevosApp:
         try:
             self._paint_lamp()
             if (self.station and self.v_wfon.get() and
-                    self.nb.index(self.nb.select()) == 4):
+                    self.nb.select() == str(self.tab_spec)):
                 self._paint_spectrum()
         except Exception:                               # noqa: BLE001
             pass

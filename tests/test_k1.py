@@ -123,6 +123,33 @@ class Radio:
         self.p = subprocess.Popen([RADIO, path], stdin=self.m, stdout=self.m,
                                   stderr=subprocess.DEVNULL, env=env)
         self.port = os.ttyname(self.s)
+        self.wait_until_ready()
+
+    def wait_until_ready(self, seconds=25.0):
+        """The model of the radio needs a moment to come up (it maps a 2 MB
+        flash image); on a busy machine that moment is longer than the
+        handshake a real, already-running radio needs. Wait for the first
+        answer here, so no test depends on how loaded the machine is."""
+        end = time.time() + seconds
+        last, good = None, 0
+        while time.time() < end:
+            try:
+                k = k1.K1(self.port, timeout=0.4)
+            except k1.K1Error as e:
+                last = e
+                time.sleep(0.2)
+                continue
+            try:
+                k.hello()
+                good += 1
+            except k1.K1Error as e:
+                last, good = e, 0
+            finally:
+                k.close()
+            if good >= 2:               # two in a row: it is really up
+                return
+            time.sleep(0.1)
+        raise AssertionError('the model of the radio never answered: %s' % last)
 
     def close(self):
         self.p.terminate()

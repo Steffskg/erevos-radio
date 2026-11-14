@@ -425,10 +425,14 @@ class K1:
                 self._waiters.remove(w)
 
     def hello(self):
+        """The radio answers from its main loop, so while it is busy with
+        something slow (erasing a flash sector, a sweep, a menu) the answer
+        can be late: ask again, waiting longer each time (about 6 s in all)
+        before giving up."""
         self.timestamp = random.getrandbits(32)
         msg = struct.pack('<HHI', CMD_HELLO, 4, self.timestamp)
-        for _ in range(3):
-            r = self.exchange(msg, REPLY_HELLO, timeout=1.0)
+        for wait in (0.7, 1.3, 2.0, 2.0):
+            r = self.exchange(msg, REPLY_HELLO, timeout=wait)
             if r is not None and len(r) >= 20:
                 self.firmware = r[4:20].split(b'\x00', 1)[0].decode('ascii', 'replace').strip()
                 self.version = version_of(self.firmware)

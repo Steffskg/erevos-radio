@@ -87,6 +87,12 @@ T = {
  'bbox_hint': ('Ό,τι έγραψε ο ασύρματος με BlkBox = ON. Τίποτα δεν σβήνεται από εδώ.',
                'What the radio recorded with BlkBox = ON. Nothing is deleted from here.'),
  'busy': ('Περίμενε, ο ασύρματος δουλεύει…', 'Wait, the radio is working…'),
+ 'scope_empty': ('ΣΑΡΩΣΗ για να φανεί η ζώνη', 'SWEEP to see the band'),
+ 'h_when': ('ΠΟΤΕ', 'WHEN'), 'h_kind': ('ΕΙΔΟΣ', 'KIND'), 'h_freq': ('MHz', 'MHz'),
+ 'h_mod': ('ΔΙΑΜ', 'MOD'), 'h_secs': ('ΔΕΥΤ', 'SECS'), 'h_peak': ('ΚΟΡΥΦΗ dBm', 'PEAK dBm'),
+ 'h_ch': ('ΚΑΝ', 'CH'), 'h_bb': ('ΜΑΥΡΟ Κ. / LINK', 'BLACK BOX / LINK'),
+ 'h_id': ('ID', 'ID'), 'h_rssi': ('dBm', 'dBm'),
+ 'no_clock': ('χωρίς ρολόι', 'no clock'),
  'need_conn': ('Πρώτα ΣΥΝΔΕΣΗ με τον UV-K1.', 'CONNECT to the UV-K1 first.'),
 }
 
@@ -102,6 +108,7 @@ class K1Tab:
         self.f = parent
         self.k = None
         self.jobs = queue.Queue()
+        self.pending = []               # what the user asked for while the port was busy
         self.busy = False
         self.listening = False
         self.recording = None
@@ -113,6 +120,8 @@ class K1Tab:
         self.scope_span = None
         self.logbook = None
         self.bbox = {}
+        self._bb_freq = {}
+        self._bb_rssi = {}
         self.level = 0.0
         self.last_state = None
         self.engine = None              # the station's AudioEngine when it takes K1 RX
@@ -208,10 +217,12 @@ class K1Tab:
         a._btn(row, self.t('sweep'), self._sweep_once).pack(side='left')
         self.b_run = a._btn(row, self.t('run'), self._toggle_scope)
         self.b_run.pack(side='left', padx=8)
-        self.scope = tk.Canvas(c, height=230, bg=G.VOID, highlightthickness=0, cursor='crosshair')
+        self.scope = tk.Canvas(c, height=300, bg=G.VOID, highlightthickness=0, cursor='crosshair')
         self.scope.pack(fill='x', pady=(10, 4))
         self.scope.bind('<Button-1>', self._scope_click)
         self.scope.bind('<Motion>', self._scope_hover)
+        self.scope.bind('<Leave>', lambda e: self.scope.delete('cursor'))
+        self.scope.bind('<Configure>', self._scope_resized)
         tk.Label(c, textvariable=self.v_scopeinfo, bg=G.CARD, fg=G.MID, font=G.MONO_XS,
                  anchor='w').pack(fill='x')
         a._hint(c, self.t('scope_hint'))
@@ -225,8 +236,8 @@ class K1Tab:
             side='left', padx=8)
         cols = ('when', 'kind', 'freq', 'mod', 'secs', 'peak', 'ch', 'bb')
         self.tv_log = ttk.Treeview(c, columns=cols, show='headings', height=9)
-        for col, w in zip(cols, (170, 50, 110, 50, 70, 70, 50, 50)):
-            self.tv_log.heading(col, text=col.upper())
+        for col, w in zip(cols, (190, 70, 110, 60, 70, 70, 50, 110)):
+            self.tv_log.heading(col, text=self.t('h_' + col), anchor='w')
             self.tv_log.column(col, width=w, anchor='w')
         self.tv_log.pack(fill='x', pady=(8, 0))
         a._hint(c, self.t('log_hint'))
@@ -242,11 +253,34 @@ class K1Tab:
             side='left', padx=8)
         cols = ('id', 'when', 'freq', 'secs', 'rssi')
         self.tv_bb = ttk.Treeview(c, columns=cols, show='headings', height=6)
-        for col, w in zip(cols, (70, 170, 110, 70, 70)):
-            self.tv_bb.heading(col, text=col.upper())
+        for col, w in zip(cols, (70, 190, 110, 70, 70)):
+            self.tv_bb.heading(col, text=self.t('h_' + col), anchor='w')
             self.tv_bb.column(col, width=w, anchor='w')
         self.tv_bb.pack(fill='x', pady=(8, 0))
         a._hint(c, self.t('bbox_hint'))
+
+    def rebuild(self, parent):
+        """A language change rebuilt the notebook: new widgets in the new
+        parent, with the link, the sweep history and the tables kept."""
+        self.f = parent
+        self._build()
+        if self.k:
+            self.v_info.set(f'{self.k.firmware}')
+            self.b_conn.configure(text=self.t('disconnect'))
+        else:
+            self.v_info.set(self.t('not_conn'))
+        if self.listening:
+            self.b_listen.configure(text=self.t('listen_off'))
+        if self.scope_run:
+            self.b_run.configure(text=self.t('halt'))
+        if self.scope_rows:
+            self.root.after(80, self._paint_scope)
+        if self.logbook:
+            self._fill_log(self.logbook)
+        if self.bbox:
+            rows = [(rid, recs, self._bb_freq.get(rid, 0), self._bb_rssi.get(rid, 0))
+                    for rid, recs in sorted(self.bbox.items(), reverse=True)]
+            self._fill_bbox(rows)
 
     # ------------------------------------------------------------------ plumbing
 
@@ -254,13 +288,18 @@ class K1Tab:
         with contextlib.suppress(Exception):
             self.app._say('[UV-K1] ' + text, tag)
 
-    def _job(self, fn, done=None):
-        """Run fn() off the Tk thread; done(result) back on it."""
+    def _job(self, fn, done=None, wait=True):
+        """Run fn() off the Tk thread; done(result) back on it. One job at a
+        time on the port: what the user asked for waits its turn (wait=True),
+        the periodic state poll is simply skipped when the radio is busy."""
         if not self.k:
             messagebox.showinfo('EREVOS', self.t('need_conn'))
             return
         if self.busy:
-            self._say(self.t('busy'), 'warn')
+            if wait and len(self.pending) < 8:
+                self.pending.append((fn, done))
+            elif wait:
+                self._say(self.t('busy'), 'warn')
             return
         self.busy = True
 
@@ -283,6 +322,11 @@ class K1Tab:
                     done(res)
         except queue.Empty:
             pass
+        if not self.busy and self.pending:
+            if self.k:
+                self._job(*self.pending.pop(0))
+            else:
+                self.pending.clear()
         self._paint_meter()
         self.root.after(150, self._tick)
 
@@ -313,6 +357,7 @@ class K1Tab:
 
     def disconnect(self):
         self.scope_run = False
+        self.pending.clear()
         if self.listening:
             self._stop_listen()
         if self.k:
@@ -329,7 +374,7 @@ class K1Tab:
         if not self.k:
             return
         if not self.busy and not self.scope_run:
-            self._job(self.k.state, self._show_state)
+            self._job(self.k.state, self._show_state, wait=False)
         self.root.after(1000, self._poll_state)
 
     def _show_state(self, s):
@@ -356,19 +401,23 @@ class K1Tab:
     def _paint_meter(self):
         G = self.G
         s = self.last_state
-        w = max(10, self.meter.winfo_width())
+        try:
+            w = max(10, self.meter.winfo_width())
+        except tk.TclError:                              # rebuilt under us
+            return
         self.meter.delete('all')
         if s:
             dbm = s['dbm']
             x = int((dbm + 130) / 90 * w)
-            col = G.RED if s['transmitting'] else (G.GREEN if s['receiving'] else G.DIM)
+            col = G.RED if s['transmitting'] else (G.GREEN if s['receiving'] else G.GHOST)
             self.meter.create_rectangle(0, 4, max(0, min(w, x)), 22, fill=col, width=0)
             for i, lab in enumerate(('S1', 'S3', 'S5', 'S7', 'S9', '+20', '+40')):
                 d = (-141 + 12 * i) if i < 5 else (-93 + 20 * (i - 4))
                 xx = int((d + 130) / 90 * w)
                 if 0 <= xx < w:
                     self.meter.create_line(xx, 0, xx, 26, fill=G.EDGE)
-                    self.meter.create_text(xx + 3, 13, text=lab, anchor='w', fill=G.GHOST,
+                    self.meter.create_text(xx + 3, 13, text=lab, anchor='w',
+                                           fill=G.VOID if xx + 24 < x and col != G.GHOST else G.FAINT,
                                            font=G.MONO_XS)
         lw = max(10, self.vu.winfo_width())
         self.vu.delete('all')
@@ -548,43 +597,112 @@ class K1Tab:
         if self.scope_run:
             self._sweep_once(True)
 
-    def _color(self, dbm):
-        v = max(0.0, min(1.0, (dbm + 125) / 70.0))
-        r = int(255 * max(0, min(1, (v - 0.5) * 2)))
-        g = int(255 * min(1, v * 1.6))
-        b = int(255 * max(0, 0.6 - v))
-        return f'#{r:02x}{g:02x}{b:02x}'
+    TRACE_H = 104           # the newest sweep as a trace: rows 0..TRACE_H
+    AXIS_H = 16             # frequency marks under it
+    ROW_PX = 3              # one sweep of the waterfall
+
+    def _scope_levels(self):
+        """Noise floor and range of the picture, from what was measured: the
+        lower quartile of everything is the floor, 55 dB above it is white."""
+        n = len(self.scope_rows[0])
+        rows = [r for r in self.scope_rows if len(r) == n]
+        a = np.asarray(rows, dtype=np.float32)
+        lo = float(np.percentile(a, 25)) - 3.0
+        return a, lo, lo + 55.0
+
+    def _waterfall_image(self, a, lo, hi, w, h):
+        """rows x n levels -> a w x h picture (PPM), through the app's palette."""
+        pal = getattr(self, '_pal_rgb', None)
+        if pal is None:
+            pal = np.array([[int(c[i:i + 2], 16) for i in (1, 3, 5)] for c in self.app._palette()],
+                           dtype=np.uint8)
+            self._pal_rgb = pal
+        rows = max(1, min(len(a), h // self.ROW_PX))
+        idx = np.clip((a[:rows] - lo) / (hi - lo) * (len(pal) - 1), 0, len(pal) - 1).astype(np.intp)
+        cols = np.minimum((np.arange(w) * a.shape[1]) // w, a.shape[1] - 1)
+        img = pal[idx[:, cols]]                                      # rows x w x 3
+        img = np.repeat(img, self.ROW_PX, axis=0)
+        return b'P6 %d %d 255\n' % (w, img.shape[0]) + img.tobytes()
+
+    @staticmethod
+    def _nice_step(span, about=8):
+        """A round spacing (1, 2, 5 x 10^k) giving about that many marks."""
+        raw = max(1, span // about)
+        k = 1
+        while k * 10 <= raw:
+            k *= 10
+        for m in (1, 2, 5, 10):
+            if m * k >= raw:
+                return m * k
+        return 10 * k
 
     def _paint_scope(self):
         G = self.G
         c = self.scope
-        c.delete('all')
-        if not self.scope_rows:
+        try:
+            c.delete('all')
+            w, h = max(100, c.winfo_width()), max(100, c.winfo_height())
+        except tk.TclError:                              # rebuilt under us
             return
-        w, h = max(100, c.winfo_width()), max(100, c.winfo_height())
-        top = 70
-        n = len(self.scope_rows[0])
+        if not self.scope_rows or not self.scope_span:
+            c.create_text(w // 2, h // 2, text=self.t('scope_empty'), fill=G.FAINT, font=G.MONO_S)
+            return
+        a, lo, hi = self._scope_levels()
+        f0, st, n = self.scope_span
+        last = a[0]
         bw = w / n
-        last = self.scope_rows[0]
+        top = self.TRACE_H
+
+        def y_of(d):
+            return top - 2 - (max(lo, min(hi, d)) - lo) / (hi - lo) * (top - 12)
+
+        # level grid, every 20 dB
+        d = int(np.ceil(lo / 20.0) * 20)
+        while d < hi:
+            y = y_of(d)
+            c.create_line(0, y, w, y, fill=G.EDGE, dash=(2, 4))
+            c.create_text(4, y - 1, text=f'{d}', anchor='sw', fill=G.FAINT, font=G.MONO_XS)
+            d += 20
+        # the newest sweep: filled, with a bright edge
         pts = []
         for i, v in enumerate(last):
-            pts += [i * bw + bw / 2, top - 4 - (max(-130, min(-40, v)) + 130) / 90 * (top - 10)]
+            pts += [i * bw + bw / 2, y_of(float(v))]
         if len(pts) >= 4:
+            c.create_polygon(pts[0], top, *pts, pts[-2], top, fill=G.GHOST, outline='')
             c.create_line(*pts, fill=G.GREEN, width=2)
-        for d in (-120, -100, -80, -60):
-            y = top - 4 - (d + 130) / 90 * (top - 10)
-            c.create_line(0, y, w, y, fill=G.EDGE, dash=(2, 4))
-            c.create_text(4, y, text=f'{d}', anchor='w', fill=G.GHOST, font=G.MONO_XS)
-        rows = self.scope_rows[: int((h - top) / 2)]
-        for r, levels in enumerate(rows):
-            y = top + r * 2
-            for i, v in enumerate(levels):
-                c.create_rectangle(i * bw, y, (i + 1) * bw, y + 2, fill=self._color(v), width=0)
-        f0, st, n = self.scope_span
         peak = int(np.argmax(last))
+        px, py = peak * bw + bw / 2, y_of(float(last[peak]))
+        c.create_polygon(px - 5, py - 11, px + 5, py - 11, px, py - 3, fill=G.AMBER, outline='')
+        lab = f'{(f0 + peak * st) / 100000:.5f}  {int(last[peak])} dBm'
+        if px > w / 2:                                   # beside the marker, on the roomy side
+            c.create_text(px - 9, max(8, py - 7), text=lab, anchor='e', fill=G.AMBER, font=G.MONO_XS)
+        else:
+            c.create_text(px + 9, max(8, py - 7), text=lab, anchor='w', fill=G.AMBER, font=G.MONO_XS)
+        # frequency marks at round spacings (10 Hz units)
+        c.create_line(0, top, w, top, fill=G.EDGE)
+        span = (n - 1) * st
+        step = self._nice_step(span, max(3, w // 130))
+        m = -(-f0 // step) * step
+        while m <= f0 + span:
+            x = (m - f0) / st * bw + bw / 2
+            c.create_line(x, top, x, top + 4, fill=G.MID)
+            txt = f'{m / 100000:.3f}'.rstrip('0').rstrip('.') if step >= 100 else f'{m / 100000:.5f}'
+            c.create_text(max(2, min(w - 2, x)), top + 10, text=txt, fill=G.MID, font=G.MONO_XS,
+                          anchor='w' if x < 24 else ('e' if x > w - 24 else 'center'))
+            m += step
+        # the waterfall: newest sweep on top
+        wy = top + self.AXIS_H
+        self._scope_img = tk.PhotoImage(data=self._waterfall_image(a, lo, hi, w, h - wy), format='ppm')
+        c.create_image(0, wy, image=self._scope_img, anchor='nw')
         self.v_scopeinfo.set(f'{f0 / 100000:.4f} - {(f0 + (n - 1) * st) / 100000:.4f} MHz · '
                              f'{n} points · peak {(f0 + peak * st) / 100000:.5f} MHz '
-                             f'{last[peak]} dBm')
+                             f'{int(last[peak])} dBm · {len(a)} sweeps')
+
+    def _scope_resized(self, _e=None):
+        if getattr(self, '_scope_after', None):
+            with contextlib.suppress(Exception):
+                self.root.after_cancel(self._scope_after)
+        self._scope_after = self.root.after(60, self._paint_scope)
 
     def _freq_at(self, x):
         if not self.scope_span:
@@ -598,11 +716,14 @@ class K1Tab:
         f = self._freq_at(e.x)
         if f and self.scope_rows:
             i = (f - self.scope_span[0]) // self.scope_span[1]
+            w = max(100, self.scope.winfo_width())
             self.scope.delete('cursor')
-            self.scope.create_line(e.x, 0, e.x, self.scope.winfo_height(), fill=self.G.AMBER,
+            self.scope.create_line(e.x, 0, e.x, self.scope.winfo_height(), fill=self.G.CYAN,
                                    tags='cursor')
-            self.scope.create_text(e.x + 4, 8, anchor='nw', fill=self.G.AMBER, tags='cursor',
-                                   text=f'{f / 100000:.5f}  {self.scope_rows[0][i]} dBm',
+            left = e.x > w - 190
+            self.scope.create_text(e.x + (-6 if left else 6), 10, anchor='ne' if left else 'nw',
+                                   fill=self.G.CYAN, tags='cursor',
+                                   text=f'{f / 100000:.5f}  {int(self.scope_rows[0][i])} dBm',
                                    font=self.G.MONO_XS)
 
     def _scope_click(self, e):
@@ -621,22 +742,31 @@ class K1Tab:
 
     # ------------------------------------------------------------------ logbook
 
+    def _when(self, e):
+        if e.get('unix'):
+            return time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(e['start']))
+        s = int(e['start'])                              # seconds since power-on
+        return f'+{s // 3600:02d}:{s // 60 % 60:02d}:{s % 60:02d} ({self.t("no_clock")})'
+
+    def _fill_log(self, lb):
+        self.tv_log.delete(*self.tv_log.get_children())
+        for e in lb['sentinel']:
+            self.tv_log.insert('', 'end', values=(
+                self._when(e), e['kind'], f'{e["mhz"]:.5f}', e['mod'], f'{e["seconds"]:.1f}',
+                e['peak_dbm'] if e['kind'] == 'RX' else '', e['channel'] or '',
+                e['blackbox'] or ''))
+        for e in lb['link']:
+            self.tv_log.insert('', 'end', values=(
+                time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(e['time'])) if e['time'] else '',
+                f'LINK {e["mark"]}', f'{e["mhz"]:.5f}', '', '', e['dbm'], '',
+                f'{e["min"]}/{e["max"]}/{e["avg"]}'))
+        self.v_loginfo.set(f'{len(lb["sentinel"])} SENTINEL · {len(lb["link"])} LINK · '
+                           f'{len(lb["waterfall"])} waterfall')
+
     def _load_log(self):
         def done(lb):
             self.logbook = lb
-            self.tv_log.delete(*self.tv_log.get_children())
-            for e in lb['sentinel']:
-                self.tv_log.insert('', 'end', values=(
-                    k1._when(e), e['kind'], f'{e["mhz"]:.5f}', e['mod'], f'{e["seconds"]:.1f}',
-                    e['peak_dbm'] if e['kind'] == 'RX' else '', e['channel'] or '',
-                    e['blackbox'] or ''))
-            for e in lb['link']:
-                self.tv_log.insert('', 'end', values=(
-                    time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(e['time'])) if e['time'] else '',
-                    f'LINK {e["mark"]}', f'{e["mhz"]:.5f}', '', '', e['dbm'], '',
-                    f'{e["min"]}/{e["max"]}/{e["avg"]}'))
-            self.v_loginfo.set(f'{len(lb["sentinel"])} SENTINEL · {len(lb["link"])} LINK · '
-                               f'{len(lb["waterfall"])} waterfall')
+            self._fill_log(lb)
             if lb['waterfall']:
                 wf = lb['waterfall'][0]
                 self.scope_span = (wf['start'], wf['step'], wf['bins'])
@@ -673,15 +803,20 @@ class K1Tab:
 
         def done(lst):
             self.bbox = {rid: recs for rid, recs, _, _ in lst}
-            self.tv_bb.delete(*self.tv_bb.get_children())
-            for rid, recs, freq, rssi in lst:
-                secs = sum(r['len'] - 13 for r in recs) * 2 / 8000
-                when = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(recs[0]['time'])) \
-                    if recs[0]['time'] else '—'
-                self.tv_bb.insert('', 'end', iid=str(rid),
-                                  values=(rid, when, f'{freq / 100000:.5f}', f'{secs:.1f}', rssi))
-            self.v_bboxinfo.set(f'{len(lst)}')
+            self._bb_freq = {rid: f for rid, _, f, _ in lst}
+            self._bb_rssi = {rid: r for rid, _, _, r in lst}
+            self._fill_bbox(lst)
         self._job(fetch, done)
+
+    def _fill_bbox(self, lst):
+        self.tv_bb.delete(*self.tv_bb.get_children())
+        for rid, recs, freq, rssi in lst:
+            secs = sum(r['len'] - 13 for r in recs) * 2 / 8000
+            when = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(recs[0]['time'])) \
+                if recs[0]['time'] else '—'
+            self.tv_bb.insert('', 'end', iid=str(rid),
+                              values=(rid, when, f'{freq / 100000:.5f}', f'{secs:.1f}', rssi))
+        self.v_bboxinfo.set(f'{len(lst)}')
 
     def _selected_bbox(self):
         sel = self.tv_bb.selection()
