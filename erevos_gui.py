@@ -374,8 +374,9 @@ HELP = {
    '4.  ΦΑΣΜΑ. Το σήμα πρέπει να πέφτει πάνω στις δύο διακεκομμένες '
    'γραμμές.'),
   ('ΤΑΧΥΤΗΤΑ',
-   'Στις προεπιλογές περνάνε περίπου 60 bytes το δευτερόλεπτο. Ένα μήνυμα '
-   'φεύγει σε 1-3 δευτερόλεπτα, ένα αρχείο 10 KB θέλει γύρω στα 3 λεπτά.\n\n'
+   'Στις προεπιλογές, μαζί με τις επιβεβαιώσεις, περνάνε περίπου 25 bytes '
+   'το δευτερόλεπτο. Ένα μήνυμα φεύγει σε 1-3 δευτερόλεπτα, ένα αρχείο '
+   '10 KB που δεν συμπιέζεται θέλει γύρω στα 7 λεπτά.\n\n'
    'Με καθαρή γραμμή (καλώδιο) κλείσε τη διόρθωση σφαλμάτων και '
    'διπλασιάζεις την ταχύτητα.'),
   ('UV-K1 ΜΕ ACCESS RADIO FIRMWARE',
@@ -424,8 +425,9 @@ HELP = {
    '3.  CONNECTION → Full loopback test. It transmits and hears itself.\n'
    '4.  SPECTRUM. The signal must land on the two dashed lines.'),
   ('SPEED',
-   'At defaults roughly 60 bytes per second get through. A message takes '
-   '1-3 seconds, a 10 KB file about 3 minutes.\n\n'
+   'At defaults, acknowledgements included, roughly 25 bytes per second get '
+   'through. A message takes 1-3 seconds, a 10 KB file that does not '
+   'compress about 7 minutes.\n\n'
    'On a clean line (cable) turn off error correction and you double the '
    'speed.'),
   ('UV-K1 WITH ACCESS RADIO FIRMWARE',

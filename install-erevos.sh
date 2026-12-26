@@ -147,7 +147,8 @@ except Exception:
 PY
 
 for f in erevos_gui.py erevos_modem.py erevos_fec.py erevos_audio.py \
-         erevos_link.py erevos_ptt.py erevos.svg; do
+         erevos_link.py erevos_ptt.py erevos_k1.py erevos_k1_gui.py \
+         erevos.svg; do
     if [ -f "$APP/$f" ]; then ok "$f"; else warn "ΛΕΙΠΕΙ: $f"; fi
 done
 

@@ -27,9 +27,9 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
 
-      - name: PortAudio (Linux)
+      - name: PortAudio and a virtual display (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libportaudio2
+        run: sudo apt-get update && sudo apt-get install -y libportaudio2 xvfb
 
       - name: Dependencies
         run: |
@@ -41,5 +41,10 @@ jobs:
           python erevos_modem.py --selftest
           python erevos_fec.py --selftest
 
-      - name: Tests (unit + end-to-end over simulated air)
+      - name: Tests (Linux, with the real window)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a python -m pytest -v
+
+      - name: Tests (Windows)
+        if: runner.os == 'Windows'
         run: python -m pytest -v

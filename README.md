@@ -1,93 +1,86 @@
+<div align="center">
+
 # EREVOS RADIO
 
-**Text messages and files over any radio transceiver — no internet, no
-servers, no third-party digital-mode software.**
+**Text messages and files through any two-way radio.**<br>
+No internet. No servers. No SIM card. No special modem.
 
-![EREVOS RADIO console](docs/screenshot.png)
+[![tests](https://github.com/Steffskg/erevos-radio/actions/workflows/tests.yml/badge.svg)](https://github.com/Steffskg/erevos-radio/actions/workflows/tests.yml)
+[![license](https://img.shields.io/badge/license-GPL--3.0--or--later-3ddc84)](LICENSE)
+![python](https://img.shields.io/badge/python-3.11%2B-3ddc84)
+![status](https://img.shields.io/badge/status-experimental-ffb02e)
 
-The whole chain is written from scratch in Python: modulation, timing
-recovery, error correction, framing and the link protocol. The only
-dependencies are `numpy` and `sounddevice`.
+**English** · [Ελληνικά](README.el.md)
 
-*Ελληνικά: [παρακάτω](#ελληνικά).*
+![Two stations exchanging messages and a file](docs/console-en.png)
 
----
+</div>
 
-## Status — read this first
+When the network is down, a cheap handheld radio still works, but it only
+carries voice. EREVOS RADIO turns your text and files into sound, the radio
+carries the sound, and the computer at the other end turns it back and
+confirms that it arrived.
 
-| | |
-|---|---|
-| ✅ **Verified** | The modem, error correction and link layer, in software: built-in self-tests, the test suite (including two stations end-to-end over a simulated channel in real time), and two stations on one computer over acoustic coupling (speaker → microphone), July 2026. |
-| ⚠️ **Not yet tested** | Through **real transceivers over the air**. Wired mode (audio interface + serial PTT). On a **real Windows machine** — CI runs the test suite on Windows, but not the GUI or real audio. |
-| ⚠️ **Missing** | Automatic station identification. You must identify your station as your licence requires. |
+You need a computer and a radio at each end. **In the simplest setup there is
+no cable at all**: hold the radio next to the computer, speaker to microphone.
 
-The project is experimental and the on-air format may still change.
-Reports from real radio tests are very welcome.
+- **It notices losses.** Every message to a station is acknowledged, and sent
+  again if it was lost.
+- **It gets through noise.** Error correction repairs damaged frames.
+- **You can check it before you go on air.** One button runs a full test with
+  no radio and no sound.
+- **It is readable.** The modem, error correction and link are written from
+  scratch in Python. The only dependencies are `numpy` and `sounddevice`.
 
----
+## Which radio do I need?
 
-## How it works
+**Any FM two-way radio is enough for messages and files.** A radio running
+ACCESS-K1, the author's firmware for the UV-K1 family, adds more over a single
+USB-C cable.
 
-| Layer | What it does |
-|---|---|
-| **Physical** | AFSK, 1200 baud, tones 1200/2200 Hz (Bell 202 compatible). Fits through the voice filter of any FM transceiver. Configurable 300–2400 baud. |
-| **Timing** | Oerder–Meyr estimator (spectral line at the bit rate), energy-weighted, with linear tracking of the clock drift between the two sound cards. |
-| **Equalisation** | Level-independent mark/space discriminator with rolling bias and gain correction — handles uneven speaker/microphone/radio response. |
-| **Error correction** | Convolutional code rate 1/2, K=7 (polynomials 171/133 octal), soft-decision Viterbi, block interleaving. |
-| **Integrity** | CRC-16/CCITT-FALSE per frame, PRBS-9 scrambler. |
-| **Compression** | zlib before transmission when it helps (text typically 2–4×). Bounded decompression on receive. |
-| **Link** | Stop-and-wait ARQ with acknowledgements and retransmission, file segmentation and reassembly, listen-before-talk (CSMA), long messages split automatically. |
+| What you want to do | Any radio | Radio with ACCESS-K1 |
+|---|:---:|:---:|
+| Send messages and files | ✅ | ✅ |
+| Receive messages and files | ✅ | ✅ |
+| Receive messages and files **over USB-C**, no audio cable | – | ✅ |
+| See frequency, signal and battery; tune from the computer | – | ✅ |
+| Listen on the computer and record to WAV | – | ✅ |
+| Band scope with waterfall, click to tune | – | ✅ |
+| Download the radio's logbook and recordings | – | ✅ |
 
-Two ways to connect:
+Transmitting always goes through the speaker or an audio cable. The program
+never transmits through the USB-C port.
 
-- **Acoustic** — the computer's speaker talks to the radio's microphone and
-  the radio's speaker talks to the computer's microphone. No cable, no
-  modification, any brand of radio. Picks up room noise.
-- **Wired** — an audio interface (e.g. Digirig) with serial PTT (RTS/DTR).
-  Much cleaner signal. *(Untested so far.)*
+### ACCESS RADIO FIRMWARE: which version fits your radio
 
-## Measured performance
+The same radio is sold under many names. What counts is the hardware inside.
 
-Decoding a 100-byte message, 40 trials per point, white noise added
-(`python3 tools/benchmark.py`):
+| | UV-K1 family | UV-K5 / UV-K6 family |
+|---|---|---|
+| **Inside** | PY32F071 processor, BK4829 radio chip | DP32G030 processor, BK4819 radio chip |
+| **Firmware** | **ACCESS-K1** (1.7.0 or later for the UV-K1 tab) | **ACCESS-K5** |
+| **In EREVOS RADIO** | Everything in the table above | Messages and files, like any radio |
+| **Radios** | Quansheng UV-K1<br>Quansheng UV-K1(8) v3 "Mini Kong"<br>Quansheng UV-K5 V3 | Quansheng UV-K5, UV-K5(8), UV-K5(99), UV-K6, UV-5R Plus<br>Radtel RT-590, RT-600<br>Anysecu UV-K5, UV-K6<br>Retevis RA79<br>SCOM FC9 Pro<br>Berlin BL-558<br>Ruyage UV3D<br>Handytron UV-K9<br>KSUN UV60D<br>LSENG K5<br>Wurui K5<br>Cameloch UV-K5<br>Powerful UV-S5 |
 
-| SNR, noise over 0–24 kHz | ≈ SNR in a 3 kHz voice channel | With FEC | Without FEC |
-|---:|---:|:---:|:---:|
-| 6 dB | +15 dB | 40/40 | 40/40 |
-| 3 dB | +12 dB | 40/40 | 40/40 |
-| 0 dB | +9 dB | 40/40 | 39/40 |
-| −3 dB | +6 dB | 40/40 | 3/40 |
-| −6 dB | +3 dB | 36/40 | 0/40 |
-| −9 dB | 0 dB | 0/40 | 0/40 |
+**Get the firmware** from the author's GitHub profile:
+**[github.com/Steffskg](https://github.com/Steffskg?tab=repositories)**
 
-The noise is spread over the whole 0–24 kHz band of the 48 kHz sample rate.
-A voice channel is about 3 kHz wide, so the SNR *inside the channel* is
-about 9 dB better than the first column. In channel terms: reliable
-down to about **+6 dB with FEC** and **+9 dB without**.
+ACCESS-K1 is developed on a UV-K1(8). The other radios of its family share the
+platform but have not been tried with it yet.
 
-Also handled in the self-test: room echo, 2% input level, ×4 clipping,
-0.5% clock drift between sound cards, and strongly uneven frequency
-response.
+> ⚠️ **Never install the firmware of one family on the other.** The name on the
+> case is not enough: a UV-K5 **V3** belongs to the UV-K1 family, an older UV-K5
+> does not, and some units carry other processors. Check the hardware first. If
+> you are not sure, do not flash.
 
-Error correction alone (`python3 erevos_fec.py --selftest`, 60 bytes):
-2% random bit errors → 20/20 recovered, 5% → ~17/20, 8% → ~2/20; error
-bursts up to 60 consecutive bits → 20/20.
+<sub>Names from the [Quansheng UV-K5 wiki](https://github.com/ludwich66/Quansheng_UV-K5_Wiki/wiki/Brands),
+[CHIRP](https://chirpmyradio.com/projects/chirp/wiki/Home) and
+[quansheng_toolkit](https://github.com/knoinok/quansheng_toolkit). Know another
+one? Open an issue.</sub>
 
-**Speed** (defaults, with FEC):
+## Quick start
 
-- 477 bps raw payload rate (889 without FEC); a full 200-byte frame takes
-  3.35 s on air.
-- With acknowledgements, retransmission guards and VOX lead-in, a full
-  frame is delivered about every 8 s — roughly **200 bps effective**.
-  A 10 KB file of incompressible data takes about 7 minutes; text
-  compresses 2–4×.
-- A short message goes out in 1–3 seconds.
-
-## Install
-
-Python 3.11 or newer.
-
-**Linux (Debian / Ubuntu)**
+**Linux (Debian, Ubuntu)**, Python 3.11 or newer:
 
 ```bash
 sudo apt install python3 python3-tk python3-numpy libportaudio2 git
@@ -97,35 +90,124 @@ cd erevos-radio
 python3 erevos_gui.py
 ```
 
-Optional: `./install-erevos.sh` adds a menu entry (category HamRadio) and
-checks your system. For serial PTT: `python3 -m pip install --user pyserial`.
+1. Press **SILENT TEST**. It checks the whole chain without a radio.
+2. Type your callsign at the top right and press **START**.
+3. Type a message and press **SEND**.
 
-**Windows** *(untested on a real machine)*
+The other end runs the same program with the same settings in the **MODEM** tab.
 
-Install Python from python.org (includes tkinter), then:
+<details>
+<summary><b>Windows, menu entry, serial PTT</b></summary>
+
+**Windows** (not yet tried on a real machine; the UV-K1 tab cannot connect
+there). Install Python from python.org, then in the project folder:
 
 ```bat
 py -m pip install -r requirements.txt
 py erevos_gui.py
 ```
 
-## Use
+**Menu entry on Linux:** `./install-erevos.sh` adds EREVOS Radio to the
+HamRadio menu and checks your system. Written for XFCE and rofi.
 
-1. Type your callsign at the top right.
-2. Press **START** — the defaults work out of the box in acoustic mode.
-3. Type a message and press **SEND**. `CQ` = broadcast, unacknowledged;
-   a file needs a specific recipient.
+**Serial PTT:** `python3 -m pip install --user pyserial`, then choose the port
+in the CONNECTION tab.
 
-Both ends must use **the same settings** in the MODEM tab.
+</details>
 
-To check the software without any sound: **DIAGNOSTICS → DEMO**. For two
-stations on one computer, choose `(default)` or `pulse` as the audio device
-— physical ALSA devices accept only one program at a time.
+## What's new in 1.2
 
-Command line:
+### The UV-K1 becomes the station's receiver
+
+![The UV-K1 tab: radio state, live audio and band scope](docs/uv-k1-en.png)
+
+**Why:** in a sound card setup, receiving is the fragile part. Room noise,
+volume levels and cables all get in the way. The UV-K1 with ACCESS-K1 already
+has the received audio in digital form, so 1.2 takes it straight from the USB-C
+port.
+
+| New | What it does | Why it is there |
+|---|---|---|
+| **Radio** | Frequency, mode, S-meter, battery. Tune from the computer. | One screen instead of two. |
+| **Listen** | The radio's audio on your speakers, or saved to WAV. | Keep what was said. |
+| **Modem RX** | Decodes EREVOS messages from the USB-C audio. | No audio cable, no room noise. |
+| **Band scope** | The radio sweeps a band. Click a signal to tune to it. | Find activity without scanning by ear. |
+| **Logbook** | What the radio logged while you were away. CSV export. | Know what you missed. |
+| **Black box** | Plays or saves the radio's own recordings. | Hear what you missed. |
+
+![Band scope and waterfall](docs/band-scope.gif)
+
+The program only reads the radio's logs and recordings. It never changes or
+deletes them. The radio does not receive while it sweeps a band.
+
+<sub>The pictures show the real program with a simulated second station and a
+simulated radio, so that no real callsign or traffic appears.</sub>
+
+### Better for everyone, with any radio
+
+- A **CANCEL** button stops a file while it is being sent.
+- The output level slider is visible, text is easier to read, and all audio
+  warnings are in both languages.
+
+Everything is in the [changelog](CHANGELOG.md).
+
+## Status: what is proven and what is not
+
+| | |
+|---|---|
+| ✅ **Tested** | The modem, error correction and link, in software: self-tests, the test suite, two full stations over a simulated channel in real time. Two stations on one computer, speaker to microphone. |
+| ✅ **Tested in software** | The UV-K1 link, against a model of the radio built from the firmware's own storage code, including an EREVOS message decoded from its USB-C audio. |
+| ⚠️ **Not yet tested** | Messages between two real radios over the air. Audio cable with serial PTT. A real Windows computer. |
+| ⚠️ **Missing** | Automatic station identification. Identify yourself as your licence requires. |
+
+The project is experimental and the on-air format may still change.
+
+**Have two radios? You can help.** One real test, good or bad, is worth more
+than anything above:
+[send a radio test report](https://github.com/Steffskg/erevos-radio/issues/new?template=radio-test-report.yml).
+
+## How well does it work?
+
+100-byte messages with white noise added, 40 attempts per row. Run it yourself:
+`python3 tools/benchmark.py`
+
+| Signal to noise in a 3 kHz voice channel | With error correction | Without |
+|---:|:---:|:---:|
+| +15 dB | 40/40 | 40/40 |
+| +12 dB | 40/40 | 40/40 |
+| +9 dB | 40/40 | 39/40 |
+| **+6 dB** | **40/40** | **3/40** |
+| +3 dB | 36/40 | 0/40 |
+| 0 dB | 0/40 | 0/40 |
+
+**It is slow, and made for text.** A short message takes 1 to 3 seconds. Files
+move at roughly 200 bits per second with acknowledgements, so a 10 KB file that
+does not compress takes about 7 minutes. Text compresses 2 to 4 times.
+
+## How it works
+
+```
+text or file → compress → frame + CRC → error correction → scramble → tones → radio
+```
+
+| Layer | What it does |
+|---|---|
+| **Tones** | AFSK, 1200 baud, 1200/2200 Hz, inside the voice filter of any FM radio. 300 to 2400 baud. |
+| **Timing** | Oerder–Meyr estimator with tracking of the clock drift between two sound cards. |
+| **Equalisation** | Copes with a radio that passes one tone louder than the other. |
+| **Error correction** | Convolutional code, rate 1/2, K=7, soft-decision Viterbi, interleaving. |
+| **Integrity** | CRC-16 on every frame. |
+| **Link** | Acknowledgements, retransmission, files in pieces, listen before talk. |
+
+It uses the same tones as packet radio but its own frames, so it does not talk
+to APRS or AX.25 stations. To build a compatible station, see the
+[on-air protocol](docs/PROTOCOL.md).
+
+<details>
+<summary><b>Command line</b></summary>
 
 ```bash
-python3 erevos_link.py --chat --call N0CALL      # text chat: /to /file /peers /stats /quit
+python3 erevos_link.py --chat --call N0CALL     # text chat: /to /file /peers /stats /quit
 python3 erevos_audio.py --devices               # list sound devices
 python3 erevos_audio.py --monitor               # live input level and SNR
 python3 erevos_audio.py --loopback              # transmit and hear yourself
@@ -133,149 +215,58 @@ python3 erevos_debug.py                         # stage-by-stage analysis of the
 python3 erevos_ptt.py --list                    # serial ports for PTT
 python3 erevos_modem.py --selftest
 python3 erevos_fec.py --selftest
+
+# UV-K1 with ACCESS-K1 (frequencies in units of 10 Hz)
+python3 erevos_k1.py                            # find the radio, print its state
+python3 erevos_k1.py --sweep 14400000 14600000  # 144 to 146 MHz
+python3 erevos_k1.py --tune 14550000            # 145.500 MHz
+python3 erevos_k1.py --logbook
+python3 erevos_k1.py --blackbox recordings/     # every recording as WAV
 ```
 
-Received files go to `~/erevos_inbox` (changeable in the NETWORK tab).
-Settings are stored in `~/.erevos-radio.json`.
+The UV-K1 link runs on Linux. macOS is untried, and the port has to be typed
+by hand there. If the port is refused, add your user to the `dialout` group.
+Only one program can use the port, so close CHIRP first.
 
-## UV-K1 with ACCESS RADIO FIRMWARE
+Received files go to `~/erevos_inbox`, settings to `~/.erevos-radio.json`.
 
-A Quansheng UV-K1 running ACCESS-K1 1.7.0 or later (the author's firmware)
-becomes the station's front end over its USB-C port — the **UV-K1** tab:
+</details>
 
-- **Radio** — frequency, modulation, S-meter, battery and the firmware's
-  modes; tune the VFO from the computer.
-- **Listen** — the radio's own RX audio (8 kHz) on the computer's speakers,
-  recorded to WAV. With *Modem RX from the UV-K1* the station receives
-  through USB-C: EREVOS frames are decoded with no audio cable at all.
-  Transmitting still goes through speakers or a cable.
-- **Band scope** — the radio sweeps a band (about 1 ms a point), shown as a
-  waterfall; a click tunes there.
-- **Logbook** — SENTINEL's record of every reception and transmission, ACCESS
-  LINK marks and ACCESS SPECTRUM waterfall snapshots, read from the radio's
-  flash; CSV.
-- **Black box** — the radio's own recordings (IMA ADPCM) to WAV, or played.
-
-EREVOS RADIO never writes to the radio's record store (ACCESS FS) and never
-transmits through the radio. Tuning sets the VFO the way a keypad entry
-does, and the radio keeps it as it keeps any keypad entry.
-Command line: `python3 erevos_k1.py` (state), `--sweep START STOP`,
-`--tune FREQ`, `--logbook`, `--blackbox DIR` (10 Hz units). Linux and macOS.
-
-## Frame format
-
-So that others can build compatible stations:
-
-```
-PREAMBLE  32 × 0x55
-SYNC      2D D4 5A E3
-LEN       payload length, 1 byte → FEC-coded (28 bits, interleaver width 4)
-BODY      header + payload + CRC-16  → FEC-coded (interleaver width 16)
-TRAILER   4 × 0x55
-```
-
-- Everything from `LEN` to the end of `BODY` is XORed with PRBS-9
-  (x⁹ + x⁵ + 1, register seed 0x1FF) after coding.
-- Header, 27 bytes, big-endian: `version u8 (=1)`, `type u8`,
-  `src 9 bytes`, `dst 9 bytes`, `msg_id u16`, `seq u16`, `total u16`,
-  `payload_len u8`. Callsigns are upper-case ASCII, zero-padded.
-- Type: `0` text, `1` file header (`u32 size` + file name, `seq` = 0xFFFF,
-  `total` = number of chunks), `2` file chunk, `3` acknowledgement (empty
-  payload, echoes `msg_id` and `seq` of the frame it acknowledges). Bit
-  `0x80` = payload is zlib-compressed.
-- Payload ≤ 200 bytes. CRC-16/CCITT-FALSE over header + payload.
-- FEC: convolutional, rate 1/2, K=7, polynomials 0o171 / 0o133,
-  terminated in state 0. With FEC off, `LEN` and `BODY` are sent uncoded
-  (still scrambled). Mark (1200 Hz) = bit 1.
-
-## Tests
+<details>
+<summary><b>Tests</b></summary>
 
 ```bash
 python3 -m pip install --user pytest
-python3 -m pytest
+python3 -m pytest                  # about 1.5 minutes: the simulated air runs in real time
+xvfb-run -a python3 -m pytest      # the same without a screen
 ```
 
-The end-to-end tests run two complete stations through a simulated
-channel in real time (about 1.5 minutes): text, text in noise, a long
-Greek message split into several frames, a file transfer, and recovery
-after both acknowledgements of a frame are lost. GitHub Actions runs
-everything on Linux and Windows for every change.
+Four UV-K1 tests need the radio model from the ACCESS-K1 repository
+(`ACCESS_FS_RADIO=/path/to/access_fs_radio`) and are skipped without it.
 
-`tests/test_k1.py` and `tests/test_k1_gui.py` run the UV-K1 link against a
-model of the radio from the ACCESS-K1 repository (`tests/host/access_fs_radio.c`,
-the firmware's own storage code plus a model of the radio side):
-`ACCESS_FS_RADIO=/path/to/access_fs_radio python3 -m pytest`. One of them sends
-an EREVOS frame as the radio's RX audio and decodes it from the USB-C stream.
-
-`tests/test_gui_real.py` opens the real window where there is a display
-(`xvfb-run -a python3 -m pytest` gives one on a machine without a screen):
-which tab each key opens, that a language change rebuilds everything without
-an error and keeps the UV-K1 link, and that the sliders move their value.
+</details>
 
 ## Legal
 
-Transmit only on frequencies, power levels and modes your licence allows,
-and identify your station as your rules require — this software does not
-do it for you yet. It does not encrypt anything; the only transformation
-is standard, publicly documented zlib compression and the scrambler
-above. Check your local regulations.
+Transmit only on the frequencies, power and modes your licence allows, and
+identify your station. Nothing is encrypted: compression is standard zlib and
+the scrambler is documented in the [protocol](docs/PROTOCOL.md). Listening to,
+recording and keeping other people's communications is restricted in many
+countries. Check your local rules.
 
-The software is provided without any warranty (see the licence).
+## Credits and license
 
-## License
+EREVOS RADIO is written by **Steff_SKG** and is part of **Erevos**, a wider
+project for communication that keeps working on its own.
 
-**GPL-3.0-or-later** — see [LICENSE](LICENSE).
-Copyright © 2026 Steff_SKG.
+The UV-K1 features exist thanks to the open Quansheng firmware community.
+ACCESS RADIO FIRMWARE builds on the work of
+[DualTachyon](https://github.com/DualTachyon),
+[OneOfEleven](https://github.com/OneOfEleven), [fagci](https://github.com/fagci),
+[egzumer](https://github.com/egzumer),
+[kamilsss655](https://github.com/kamilsss655), [muzkr](https://github.com/muzkr) and
+[armel](https://github.com/armel) (F4HWN).
 
-You may use, study, modify and share this software. If you distribute a
-modified version, it must remain under the same licence with its source
-code. For other licensing terms, contact the author.
-
-Part of **Erevos**, a wider project for autonomous, resilient infrastructure.
-
----
-
-## Ελληνικά
-
-**Μηνύματα και αρχεία μέσω οποιουδήποτε πομποδέκτη — χωρίς internet,
-χωρίς διακομιστές, χωρίς τρίτο λογισμικό ψηφιακών εκπομπών.** Ολόκληρη η
-αλυσίδα (διαμόρφωση, χρονισμός, διόρθωση σφαλμάτων, πρωτόκολλο) είναι
-γραμμένη από την αρχή σε Python. Εξαρτήσεις: μόνο `numpy` και `sounddevice`.
-
-**Κατάσταση.** Επαληθευμένο σε λογισμικό (αυτοδιαγνωστικά, tests, δύο
-σταθμοί από άκρη σε άκρη σε προσομοιωμένο κανάλι) και με δύο σταθμούς
-στον ίδιο υπολογιστή, ηχείο → μικρόφωνο. **Δεν έχει δοκιμαστεί ακόμα μέσα
-από πραγματικούς πομποδέκτες**, ούτε σε ενσύρματη λειτουργία, ούτε σε
-πραγματικό υπολογιστή Windows. Δεν κάνει αυτόματη αναγνώριση σταθμού — τη
-δηλώνεις εσύ, όπως ορίζει η άδειά σου.
-
-**Απόδοση.** Με διόρθωση σφαλμάτων λειτουργεί αξιόπιστα μέχρι περίπου
-+6 dB SNR μέσα σε κανάλι φωνής 3 kHz (πίνακας παραπάνω). Ωφέλιμος ρυθμός
-477 bps· με τις επιβεβαιώσεις, περίπου 200 bps στην πράξη.
-
-**Εγκατάσταση (Linux).**
-
-```bash
-sudo apt install python3 python3-tk python3-numpy libportaudio2 git
-python3 -m pip install --user sounddevice     # Debian 12+: --break-system-packages
-git clone https://github.com/Steffskg/erevos-radio.git
-cd erevos-radio
-python3 erevos_gui.py
-```
-
-**Χρήση.** Γράψε το διακριτικό σου πάνω δεξιά, πάτα **ΕΝΑΡΞΗ**, γράψε
-μήνυμα και πάτα **ΑΠΟΣΤΟΛΗ**. Και οι δύο άκρες χρειάζονται ίδιες ρυθμίσεις
-στην καρτέλα ΜΟΝΤΕΜ. Η γλώσσα αλλάζει από το μενού (Ελληνικά / English).
-
-**UV-K1.** Ένας UV-K1 με ACCESS-K1 1.7.0 ή νεότερο στο USB-C γίνεται το
-μπροστινό τμήμα του σταθμού (καρτέλα UV-K1): κατάσταση και συντονισμός,
-ακρόαση και εγγραφή WAV, λήψη μηνυμάτων EREVOS κατευθείαν από το USB-C
-χωρίς καλώδιο ήχου, καταρράκτης ζώνης με κλικ για συντονισμό, το
-ημερολόγιο SENTINEL και οι ηχογραφήσεις του μαύρου κουτιού.
-
-**Νομιμότητα.** Εκπέμπεις μόνο όπου και όπως επιτρέπει η άδειά σου, με το
-διακριτικό σου. Το πρόγραμμα δεν κρυπτογραφεί.
-
-**Άδεια.** GPL-3.0-or-later. Μπορείς να το χρησιμοποιήσεις, να το μελετήσεις,
-να το αλλάξεις και να το μοιραστείς· αν διανείμεις τροποποιημένη έκδοση,
-πρέπει να μείνει με την ίδια άδεια και με τον κώδικά της.
+Copyright © 2026 Steff_SKG. **GPL-3.0-or-later**, see [LICENSE](LICENSE): use it,
+study it, change it and share it. If you distribute a modified version, keep it
+under the same licence with its source code.

@@ -1,0 +1,26 @@
+name: Radio test report
+description: You tried EREVOS RADIO through real radios. Tell us what happened, good or bad.
+title: "[Radio test] "
+body:
+  - type: input
+    id: radios
+    attributes: {label: Radios at each end, placeholder: "Baofeng UV-5R / Quansheng UV-K5"}
+    validations: {required: true}
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Connection
+      options: [Acoustic (speaker and microphone), Audio cable, UV-K1 receiving over USB-C]
+    validations: {required: true}
+  - type: input
+    id: path
+    attributes: {label: Distance and path, placeholder: "2 km, line of sight, 5 W"}
+  - type: textarea
+    id: result
+    attributes:
+      label: What got through
+      description: Messages sent and received, files, retries. The console log helps (File menu).
+    validations: {required: true}
+  - type: input
+    id: system
+    attributes: {label: Operating system and EREVOS RADIO version, placeholder: "Debian 12, 1.2"}

@@ -24,7 +24,7 @@ are EREVOS FORGE's (forge/serialport.py, forge/spiflash.py, same author);
 the protocols are the firmware's (App/app/access_*.h of ACCESS-K1).
 
     python3 erevos_k1.py                 # find the radio, print its state
-    python3 erevos_k1.py --port /dev/ttyACM0 --sweep 144000000 146000000
+    python3 erevos_k1.py --port /dev/ttyACM0 --sweep 14400000 14600000    # 10 Hz units
     python3 erevos_k1.py --logbook       # the SENTINEL records
     python3 erevos_k1.py --blackbox DIR  # every recording as a WAV file
 """
